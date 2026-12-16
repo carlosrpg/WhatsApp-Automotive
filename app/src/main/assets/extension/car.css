@@ -1,0 +1,112 @@
+/* The car layout. The whole page is already drawn larger (the app's display density override), so these rules only
+   rearrange it and enlarge what the eye and the finger need most. Only ids, roles, data-icon and data-testid are
+   used: WhatsApp's class names change with every release. A rule that stops matching leaves WhatsApp's own look.
+   html[data-car]: narrow (one pane at a time), wide, off. html[data-car-view]: list, chat. */
+
+html[data-car]:not([data-car="off"]) {
+    scrollbar-width: auto;
+    -webkit-tap-highlight-color: rgba(61, 220, 151, 0.25);
+}
+
+/* --- one pane at a time ------------------------------------------------------------------------------------- */
+
+html[data-car="narrow"] #app,
+html[data-car="narrow"] #app > div,
+html[data-car="narrow"] #app div.two {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    top: 0 !important;
+    height: 100% !important;
+}
+
+/* The list fills the screen; the conversation, or the "WhatsApp for Windows" page in its place, waits behind it.
+   Hidden, not removed: both keep their size, so their virtual lists stay filled. Never an element that holds both
+   panes, whatever the page's nesting is. */
+html[data-car="narrow"][data-car-view="list"] div:has(> #side):not(:has(#main)) {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    max-width: none !important;
+}
+html[data-car="narrow"][data-car-view="list"] div:has(> #side):not(:has(#main)) ~ div:not([data-testid^="drawer"]),
+html[data-car="narrow"][data-car-view="list"] #main {
+    visibility: hidden !important;
+    position: absolute !important;
+    inset: 0 !important;
+    z-index: -1 !important;
+}
+
+html[data-car="narrow"][data-car-view="chat"] div:has(> #side):not(:has(#main)),
+html[data-car="narrow"][data-car-view="chat"] header[data-testid="chatlist-header"],
+html[data-car="narrow"][data-car-view="chat"] div.two > header {
+    visibility: hidden !important;
+    position: absolute !important;
+    inset: 0 !important;
+    z-index: -1 !important;
+}
+html[data-car="narrow"][data-car-view="chat"] #main,
+html[data-car="narrow"][data-car-view="chat"] div:has(> #main):not(:has(#side)) {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    max-width: none !important;
+}
+
+/* --- the chat list ------------------------------------------------------------------------------------------- */
+
+/* Row heights are set by the page's own list code, so only what is in a row grows. */
+html[data-car]:not([data-car="off"]) #pane-side span[title] {
+    font-size: 19px !important;
+    font-weight: 600 !important;
+}
+html[data-car]:not([data-car="off"]) #side [contenteditable="true"],
+html[data-car]:not([data-car="off"]) #side input[type="text"] {
+    font-size: 19px !important;
+}
+
+/* --- the conversation ---------------------------------------------------------------------------------------- */
+
+html[data-car]:not([data-car="off"]) #main .copyable-text,
+html[data-car]:not([data-car="off"]) #main .selectable-text {
+    font-size: 19px !important;
+    line-height: 1.38 !important;
+}
+html[data-car]:not([data-car="off"]) #main header span[dir="auto"] {
+    font-size: 20px !important;
+}
+
+/* The compose row: every button a full fingertip, the text as large as the messages. */
+html[data-car]:not([data-car="off"]) #main footer button,
+html[data-car]:not([data-car="off"]) #main footer [role="button"],
+html[data-car]:not([data-car="off"]) #main header button,
+html[data-car]:not([data-car="off"]) #main header [role="button"] {
+    min-width: 52px !important;
+    min-height: 52px !important;
+}
+html[data-car]:not([data-car="off"]) #main footer [data-icon] svg {
+    width: 30px !important;
+    height: 30px !important;
+}
+html[data-car]:not([data-car="off"]) #main footer [contenteditable="true"] {
+    font-size: 20px !important;
+    line-height: 1.4 !important;
+}
+
+/* --- menus and dialogs --------------------------------------------------------------------------------------- */
+
+html[data-car]:not([data-car="off"]) [role="menu"] [role="menuitem"],
+html[data-car]:not([data-car="off"]) [role="application"] li[role="button"] {
+    min-height: 56px !important;
+    font-size: 18px !important;
+}
+html[data-car]:not([data-car="off"]) [role="dialog"] button {
+    min-height: 56px !important;
+    font-size: 18px !important;
+}
+
+/* Nothing slides or fades in the driver's eye. */
+html[data-car]:not([data-car="off"]) *,
+html[data-car]:not([data-car="off"]) *::before,
+html[data-car]:not([data-car="off"]) *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+}

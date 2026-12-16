@@ -1,0 +1,340 @@
+// Runs among WhatsApp Web's own scripts: watches for new messages, answers the app's requests, and keeps two
+// attributes on <html> that car.css lays the page out by. It never touches the page's own elements while it loads:
+// WhatsApp's database breaks when they change under it. WhatsApp's internals are reached through its module loader;
+// the module names are not a public API, so each use can fail on its own and says which one did (see "missing").
+(() => {
+    "use strict";
+
+    const NARROW_PX = 900; // below this the list and the conversation do not fit side by side
+    const FRESH_S = 120; // messages older than this when the page opened were already announced by the phone
+    const openedAt = Date.now() / 1000;
+    const root = document.documentElement;
+
+    const post = (msg) => document.dispatchEvent(new CustomEvent("car-out", { detail: JSON.stringify(msg) }));
+    const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+    const within = (promise, ms) => Promise.race([promise, sleep(ms).then(() => undefined)]);
+
+    // --- WhatsApp's modules ---------------------------------------------------------------------------------------
+
+    const missing = new Set();
+
+    function mod(name) {
+        try {
+            const m = window.require(name);
+            if (m) { missing.delete(name); return m; }
+        } catch (e) { /* not loaded, or renamed */ }
+        missing.add(name);
+        return null;
+    }
+
+    const store = () => mod("WAWebCollections");
+    const idOf = (wid) => (wid && (wid._serialized || wid.$1 || String(wid))) || "";
+    const isPerson = (id) => /@(c\.us|lid|g\.us)$/.test(id); // not status updates, channels or broadcasts
+
+    function chatName(chat) {
+        return chat.formattedTitle || chat.name || contactName(chat.contact) || idOf(chat.id).split("@")[0];
+    }
+
+    function contactName(c) {
+        return (c && (c.name || c.shortName || c.verifiedName || c.pushname || c.formattedName)) || "";
+    }
+
+    function senderName(msg) {
+        const wid = msg.author || msg.from;
+        return contactName(store().Contact.get(wid)) || msg.notifyName || idOf(wid).split("@")[0];
+    }
+
+    /** A media message's body is its thumbnail: only its caption is text. */
+    const textOf = (msg) => (msg.type === "chat" ? msg.body : msg.caption) || "";
+
+    const SPOKEN = new Set(["chat", "image", "video", "gif", "ptt", "audio", "document", "sticker", "location",
+        "vcard", "multi_vcard", "poll_creation"]);
+
+    function messageOf(msg) {
+        const chat = store().Chat.get(msg.id.remote);
+        const group = /@g\.us$/.test(idOf(msg.id.remote));
+        return {
+            id: idOf(msg.id), chat: idOf(msg.id.remote), name: chat ? chatName(chat) : senderName(msg), group: group,
+            sender: msg.id.fromMe ? "" : senderName(msg), mine: !!msg.id.fromMe, type: msg.type, text: textOf(msg), time: msg.t || 0,
+        };
+    }
+
+    /** Muted until a time, or (-1) for good. */
+    function muted(chat) {
+        const until = (chat && chat.mute && chat.mute.expiration) || 0;
+        return until < 0 || until > Date.now() / 1000;
+    }
+
+    async function pictureOf(chat) {
+        const bridge = mod("WAWebContactProfilePicThumbBridge");
+        if (!bridge) return null;
+        try {
+            const pic = await within(bridge.requestProfilePicFromServer(chat.id), 3000);
+            return (pic && pic.eurl) || null;
+        } catch (e) { return null; } // none, or hidden from this account
+    }
+
+    // --- what the app is told -------------------------------------------------------------------------------------
+
+    async function announce(msg) {
+        const id = idOf(msg.id.remote);
+        if (msg.id.fromMe || !isPerson(id) || !SPOKEN.has(msg.type) || (msg.t || 0) < openedAt - FRESH_S) return;
+        const chat = store().Chat.get(msg.id.remote);
+        if (muted(chat) || (chat && chat.archive)) return;
+        const out = messageOf(msg);
+        out.event = "message";
+        out.avatar = chat ? await pictureOf(chat) : null;
+        post(out);
+    }
+
+    let hooked = false;
+
+    function hook() {
+        if (hooked) return true;
+        const s = store();
+        if (!s || !s.Msg || !s.Chat) return false;
+        s.Msg.on("add", (msg) => {
+            if (!msg.isNewMsg) return;
+            // Still encrypted: it gets its real type once the keys arrive.
+            if (msg.type === "ciphertext") msg.once("change:type", () => announce(msg));
+            else announce(msg);
+        });
+        s.Chat.on("change:unreadCount", (chat) => {
+            if (!chat.unreadCount) post({ event: "read", chat: idOf(chat.id) });
+        });
+        return (hooked = true);
+    }
+
+    let lastState = "";
+
+    /** login: waiting to be linked; ready: signed in and listening; loading: neither yet. */
+    function state() {
+        if (document.getElementById("side")) return hook() ? "ready" : "limited";
+        return document.querySelector("canvas") ? "login" : "loading";
+    }
+
+    function tellState(force) {
+        const now = state();
+        if (!force && now === lastState) return;
+        lastState = now;
+        post({ event: "state", state: now, missing: [...missing] });
+    }
+
+    // --- layout ---------------------------------------------------------------------------------------------------
+
+    let openChat; // the conversation element on screen, to tell a new one from the same one
+    let lastView = "";
+
+    function setView(view) {
+        root.setAttribute("data-car-view", view);
+        const chat = view === "chat" ? activeChat() : null;
+        const now = { event: "view", view: view, chat: chat ? idOf(chat.id) : "", name: chat ? chatName(chat) : "" };
+        if (JSON.stringify(now) === lastView) return;
+        lastView = JSON.stringify(now);
+        post(now);
+    }
+
+    function activeChat() {
+        const s = store();
+        if (!s) return null;
+        return (s.Chat.getActive && s.Chat.getActive()) || s.Chat.getModelsArray().find((c) => c.active) || null;
+    }
+
+    function layout() {
+        if (root.getAttribute("data-car") !== "off") root.setAttribute("data-car", window.innerWidth < NARROW_PX ? "narrow" : "wide");
+        const main = document.getElementById("main");
+        if (main !== openChat) {
+            openChat = main;
+            setView(main ? "chat" : "list");
+        } else setView(root.getAttribute("data-car-view")); // another conversation may be open in the same element
+        tellState(false);
+    }
+
+    let pending = false;
+    const later = () => {
+        if (pending) return;
+        pending = true;
+        setTimeout(() => { pending = false; layout(); }, 120);
+    };
+    new MutationObserver(later).observe(root, { childList: true, subtree: true });
+    window.addEventListener("resize", later);
+    // A tap on the conversation that is still open behind the list brings it back.
+    document.addEventListener("click", (e) => {
+        if (e.target.closest && e.target.closest("#pane-side [role=listitem], #pane-side [role=row]") && document.getElementById("main")) setTimeout(() => setView("chat"), 80);
+    }, true);
+    // Laid out at the screen's own width, should the page not ask for that itself.
+    document.addEventListener("DOMContentLoaded", () => {
+        if (document.querySelector("meta[name=viewport]")) return;
+        const meta = document.createElement("meta");
+        meta.name = "viewport";
+        meta.content = "width=device-width, initial-scale=1";
+        document.head.appendChild(meta);
+    });
+    // The page's own modules finish loading without changing the page.
+    setInterval(() => tellState(false), 2000);
+
+    // --- what the app may ask -------------------------------------------------------------------------------------
+
+    const plain = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+    /** How well [name] answers to [wanted]: 3 the same, 2 a whole word or the start, 1 somewhere in it, 0 not at all. */
+    function match(name, wanted) {
+        const n = plain(name);
+        if (!n || !wanted) return 0;
+        if (n === wanted) return 3;
+        if (` ${n} `.includes(` ${wanted} `) || n.startsWith(wanted)) return 2;
+        return n.includes(wanted) ? 1 : 0;
+    }
+
+    /** The chats and contacts [to] can mean, best first; only the best rank, so "Ana" never also offers "Mariana". */
+    function candidates(to) {
+        const wanted = plain(to);
+        const found = new Map();
+        const s = store();
+        const add = (id, name, rank, recent) => {
+            if (!rank || !isPerson(id)) return;
+            const old = found.get(id);
+            if (!old || old.rank < rank) found.set(id, { id, name, rank, recent });
+        };
+        s.Chat.getModelsArray().forEach((c) => add(idOf(c.id), chatName(c), match(chatName(c), wanted), c.t || 0));
+        // Only people in the address book: every stranger of every group is a contact too.
+        s.Contact.getModelsArray().filter((c) => c.name && !c.isMe).forEach((c) => add(idOf(c.id), contactName(c), match(contactName(c), wanted), 0));
+        const best = Math.max(0, ...[...found.values()].map((f) => f.rank));
+        const seen = new Set();
+        return [...found.values()].filter((f) => f.rank === best).sort((a, b) => b.recent - a.recent)
+            // The same person can be there twice, by number and by hidden id.
+            .filter((f) => !seen.has(plain(f.name)) && seen.add(plain(f.name))).slice(0, 6).map((f) => ({ id: f.id, name: f.name }));
+    }
+
+    async function chatOf(id) {
+        const wid = mod("WAWebWidFactory").createWid(id);
+        const chat = store().Chat.get(wid);
+        if (chat) return chat;
+        const made = await mod("WAWebFindChatAction").findOrCreateLatestChat(wid);
+        return made && made.chat && (store().Chat.get(made.chat.id) || made.chat);
+    }
+
+    const editable = (where) => document.querySelector(`${where} [contenteditable="true"], ${where} input[type="text"]`);
+
+    function type(where, text, replace) {
+        const box = editable(where);
+        if (!box) return false;
+        box.focus();
+        if (replace) document.execCommand("selectAll");
+        return document.execCommand("insertText", false, text);
+    }
+
+    function pressSend() {
+        const icon = document.querySelector('#main footer [data-icon="wds-ic-send-filled"], #main footer [data-icon="send"], #main footer button[aria-label="Send"]');
+        const button = icon && (icon.closest("button, [role=button]") || icon);
+        if (button) button.click();
+        return !!button;
+    }
+
+    async function openConversation(id) {
+        const chat = await chatOf(id);
+        if (!chat) throw new Error("no_chat");
+        await mod("WAWebCmd").Cmd.openChatBottom({ chat });
+        for (let i = 0; i < 20 && !editable("#main footer"); i++) await sleep(150);
+        setView("chat");
+        return chat;
+    }
+
+    const commands = {
+        hello() { lastView = ""; tellState(true); layout(); return {}; },
+
+        /** The car layout on or off; off leaves WhatsApp's own page as it is. */
+        style({ on }) {
+            if (on) root.removeAttribute("data-car"); else root.setAttribute("data-car", "off");
+            layout();
+            return {};
+        },
+
+        back() {
+            // Escape closes a conversation in WhatsApp Web; the list comes to the front whether or not it does.
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true }));
+            setView("list");
+            return {};
+        },
+
+        find({ to }) {
+            const digits = to.replace(/[\s()+.-]/g, "");
+            if (/^\d{8,15}$/.test(digits)) {
+                return mod("WAWebQueryExistsJob").queryWidExists(mod("WAWebWidFactory").createWid(digits + "@c.us"))
+                    .then((r) => ({ found: r && r.wid ? [{ id: idOf(r.wid), name: to }] : [] }));
+            }
+            return { found: candidates(to) };
+        },
+
+        chats({ limit = 10, unread = false }) {
+            const all = store().Chat.getModelsArray().filter((c) => isPerson(idOf(c.id)) && !c.archive && (!unread || c.unreadCount));
+            return { chats: all.sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, limit).map((c) => ({ id: idOf(c.id), name: chatName(c), unread: Math.max(0, c.unreadCount || 0), time: c.t || 0, muted: muted(c) })) };
+        },
+
+        async messages({ chat, limit = 10 }) {
+            const c = await chatOf(chat);
+            if (!c) throw new Error("no_chat");
+            const wanted = () => c.msgs.getModelsArray().filter((m) => SPOKEN.has(m.type));
+            const earlier = mod("WAWebChatLoadMessages");
+            for (let i = 0; earlier && i < 3 && wanted().length < limit; i++) {
+                const got = await within(earlier.loadEarlierMsgs({ chat: c }), 4000);
+                if (!got || !got.length) break;
+            }
+            return { name: chatName(c), messages: wanted().sort((a, b) => a.t - b.t).slice(-limit).map(messageOf) };
+        },
+
+        async send({ chat, text }) {
+            const c = await chatOf(chat);
+            if (!c) throw new Error("no_chat");
+            const action = mod("WAWebSendTextMsgChatAction");
+            if (action && action.sendTextMsgToChat) await action.sendTextMsgToChat(c, text, {});
+            else {
+                // The way a person does it: open the conversation, type, press send.
+                await openConversation(chat);
+                if (!type("#main footer", text, true)) throw new Error("no_compose_box");
+                await sleep(250);
+                if (!pressSend()) throw new Error("no_send_button");
+            }
+            return { name: chatName(c) };
+        },
+
+        async read({ chat }) {
+            const c = await chatOf(chat);
+            await mod("WAWebUpdateUnreadChatAction").sendSeen({ chat: c, threadId: undefined });
+            return {};
+        },
+
+        async open({ chat, text }) {
+            const c = await openConversation(chat);
+            if (text) type("#main footer", text, true);
+            return { name: chatName(c) };
+        },
+
+        /** Dictated words: into the open conversation's draft, else into the chat search. */
+        insert({ text }) {
+            const inChat = root.getAttribute("data-car-view") === "chat";
+            if (!type(inChat ? "#main footer" : "#side", text, !inChat)) throw new Error("no_text_box");
+            return { draft: inChat };
+        },
+
+        async sendDraft() { if (!pressSend()) throw new Error("no_send_button"); return {}; },
+
+        clearDraft() {
+            const box = editable("#main footer");
+            if (box) { box.focus(); document.execCommand("selectAll"); document.execCommand("delete"); }
+            return {};
+        },
+    };
+
+    document.addEventListener("car-in", async (e) => {
+        const msg = JSON.parse(e.detail);
+        let reply;
+        try {
+            if (!Object.hasOwn(commands, msg.cmd)) throw new Error("unknown_command");
+            reply = { ok: true, result: await commands[msg.cmd](msg) };
+        } catch (err) {
+            reply = { ok: false, error: String((err && err.message) || err), missing: [...missing] };
+        }
+        if (msg.id !== undefined) post({ event: "reply", id: msg.id, ...reply });
+    });
+})();

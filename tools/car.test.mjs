@@ -1,0 +1,112 @@
+// car.js against the stand-in page's modules, with just enough of a browser: node --test tools/car.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+/** A page with the stand-in's script loaded, then car.js; [ask] sends it a command as the app would. */
+function page({ without = [] } = {}) {
+    const listeners = {};
+    const out = [];
+    const element = () => ({ attrs: {}, style: {}, innerHTML: "", setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; }, removeAttribute(k) { delete this.attrs[k]; }, querySelector: () => null, addEventListener() { } });
+    const side = element();
+    const document = {
+        documentElement: element(), head: element(), createElement: element,
+        getElementById: (id) => (id === "side" ? side : null), querySelector: () => null,
+        addEventListener: (n, f) => (listeners[n] ||= []).push(f),
+        dispatchEvent: (e) => { if (e.type === "car-out") out.push(JSON.parse(e.detail)); (listeners[e.type] || []).forEach((f) => f(e)); },
+    };
+    const quiet = element();
+    const context = { document, console, URLSearchParams, location: { search: "?test", protocol: "test:" }, innerWidth: 700, __test: true,
+        setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)).unref?.(), setInterval() { }, addEventListener() { },
+        MutationObserver: class { observe() { } }, CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o.detail; } }, KeyboardEvent: class { constructor(type) { this.type = type; } } };
+    context.window = context;
+    vm.createContext(context);
+    document.querySelector = (s) => (s === "#app > div" ? { ...quiet, querySelector: () => null } : null);
+    vm.runInContext(read("fake-whatsapp/index.html").match(/<script>([\s\S]*)<\/script>/)[1].replace("else setTimeout(() => fake.signIn(), 300)", "else fake.loaded = true"), context);
+    document.querySelector = () => null;
+    without.forEach((m) => delete context.fake.modules[m]);
+    vm.runInContext(read("../app/src/main/assets/extension/car.js"), context);
+    let id = 0;
+    const ask = async (cmd, args = {}) => {
+        const mine = ++id;
+        document.dispatchEvent({ type: "car-in", detail: JSON.stringify({ cmd, id: mine, ...args }) });
+        for (let i = 0; i < 200; i++) { const r = out.find((m) => m.event === "reply" && m.id === mine); if (r) return r; await new Promise((f) => setTimeout(f, 5)); }
+        throw new Error("no reply to " + cmd);
+    };
+    return { fake: context.fake, out, ask, settle: () => new Promise((f) => setTimeout(f, 40)) };
+}
+
+const names = (r) => Array.from(r.result.found, (f) => f.name);
+
+test("announces what a person wrote, and nothing else", async () => {
+    const p = page();
+    await p.ask("hello");
+    p.fake.receive("ana", "oi");
+    p.fake.receive("family", "jantar?");
+    p.fake.receive("joao", "BASE64THUMB", { type: "image", caption: "olha" });
+    p.fake.receive("work", "muted");
+    p.fake.receive("ana", "old", { t: 1000 });
+    p.fake.receive("ana", "history", { isNewMsg: false });
+    p.fake.receive("ana", "", { type: "e2e_notification" });
+    p.fake.message(p.fake.chats.ana, "mine", { mine: true });
+    await p.settle();
+    const got = p.out.filter((m) => m.event === "message");
+    assert.deepEqual(got.map((m) => [m.name, m.sender, m.text, m.group]), [["Ana Souza", "Ana Souza", "oi", false], ["Família", "João Pereira", "jantar?", true], ["João Pereira", "João Pereira", "olha", false]]);
+});
+
+test("announces an encrypted message once it can be read", async () => {
+    const p = page();
+    await p.ask("hello");
+    const m = p.fake.receive("ana", "", { type: "ciphertext" });
+    await p.settle();
+    assert.equal(p.out.filter((e) => e.event === "message").length, 0);
+    Object.assign(m, { type: "chat", body: "oi" });
+    m.fire("change:type");
+    await p.settle();
+    assert.equal(p.out.find((e) => e.event === "message").text, "oi");
+});
+
+test("finds people by name, without accents, best match only", async () => {
+    const p = page();
+    assert.deepEqual(names(await p.ask("find", { to: "joao" })), ["João Pereira"]);
+    assert.deepEqual(names(await p.ask("find", { to: "Ana" })), ["Ana Souza", "Ana Paula"]); // never Mariana
+    assert.deepEqual(names(await p.ask("find", { to: "ana paula" })), ["Ana Paula"]);
+    assert.deepEqual(names(await p.ask("find", { to: "stranger" })), []); // seen in a group, not a contact
+    assert.deepEqual(names(await p.ask("find", { to: "" })), []);
+});
+
+test("finds a number only when it is on WhatsApp", async () => {
+    const p = page();
+    assert.equal((await p.ask("find", { to: "+55 (11) 93333-3333" })).result.found[0].id, "5511933333333@c.us");
+    assert.deepEqual(names(await p.ask("find", { to: "4412345678" })), []);
+});
+
+test("sends, and reads the conversation back", async () => {
+    const p = page();
+    p.fake.receive("ana", "cadê você?");
+    assert.equal((await p.ask("send", { chat: "5511911111111@c.us", text: "chegando" })).result.name, "Ana Souza");
+    assert.deepEqual(JSON.parse(JSON.stringify(p.fake.sent)), [{ to: "5511911111111@c.us", text: "chegando" }]);
+    const r = await p.ask("messages", { chat: "5511911111111@c.us", limit: 5 });
+    assert.deepEqual(r.result.messages.map((m) => [m.mine, m.text]), [[false, "cadê você?"], [true, "chegando"]]);
+});
+
+test("tells when a conversation was read elsewhere", async () => {
+    const p = page();
+    await p.ask("hello");
+    p.fake.receive("ana", "oi");
+    await p.ask("read", { chat: "5511911111111@c.us" });
+    assert.equal(p.out.find((e) => e.event === "read").chat, "5511911111111@c.us");
+});
+
+test("says so when WhatsApp's modules are gone", async () => {
+    const p = page({ without: ["WAWebCollections"] });
+    await p.ask("hello");
+    const state = p.out.find((e) => e.event === "state");
+    assert.equal(state.state, "limited");
+    assert.deepEqual(state.missing, ["WAWebCollections"]);
+    assert.equal((await p.ask("chats")).ok, false);
+    assert.equal((await p.ask("constructor")).error, "unknown_command");
+});

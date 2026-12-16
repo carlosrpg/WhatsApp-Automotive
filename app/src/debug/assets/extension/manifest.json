@@ -1,0 +1,22 @@
+{
+  "manifest_version": 2,
+  "name": "WhatsApp Automotive",
+  "version": "1.0",
+  "description": "Car layout for WhatsApp Web, and the link between the page and the app.",
+  "browser_specific_settings": { "gecko": { "id": "car@whatsappauto.carlosrpg" } },
+  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "https://web.whatsapp.com/*", "http://localhost/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://web.whatsapp.com/*", "http://localhost/*"],
+      "css": ["car.css"],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://web.whatsapp.com/*", "http://localhost/*"],
+      "js": ["car.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<!-- A stand-in for WhatsApp Web, for the emulator and the tests: the ids, roles and nesting car.css and car.js go by
+     (taken from public userscripts and client libraries, not from the live site) and fake modules under the names
+     car.js asks for. Made-up people. Open with ?login for the QR code page; window.fake drives it. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>WhatsApp</title>
+<style>
+* { box-sizing: border-box; }
+html, body, #app, #app > div { height: 100%; margin: 0; }
+body { background: #161717; color: #fafafa; font: 14.2px/20px sans-serif; }
+#app > div { min-width: 748px; }
+.two { display: flex; position: relative; height: 100%; width: 100%; overflow: hidden; }
+.two > header { flex: 0 0 64px; background: #1d1f1f; display: flex; flex-direction: column; align-items: center; gap: 16px; padding-top: 12px; }
+.two > header button { width: 40px; height: 40px; }
+.list { flex: 0 0 35%; max-width: 35%; border-right: 1px solid #333; background: #161717; }
+#side { height: 100%; display: flex; flex-direction: column; }
+#side > .search { padding: 10px 16px; }
+#side [contenteditable] { background: #2e2f2f; border-radius: 20px; padding: 8px 14px; }
+#pane-side { flex: 1; overflow-y: auto; }
+[role=listitem] { height: 72px; display: flex; gap: 14px; align-items: center; padding: 0 16px; cursor: pointer; }
+[role=listitem] i { width: 49px; height: 49px; border-radius: 50%; background: #3b4a54; flex: none; }
+[role=listitem] .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #aaa; }
+[role=listitem] .t span[title] { display: block; color: #fafafa; font-size: 16px; }
+[role=listitem] b { background: #21c063; color: #0a0a0a; border-radius: 12px; padding: 0 7px; }
+.intro { flex: 1; display: flex; align-items: center; justify-content: center; background: #1d1f1f; }
+.pane { flex: 1; min-width: 0; }
+#main { height: 100%; display: flex; flex-direction: column; background: #0b141a; }
+#main header { height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: #161717; }
+#main header span { flex: 1; font-size: 16px; }
+#main .messages { flex: 1; overflow-y: auto; padding: 16px 5%; display: flex; flex-direction: column; gap: 6px; }
+.in, .out { max-width: 75%; border-radius: 8px; padding: 6px 10px; background: #242626; align-self: flex-start; }
+.out { background: #144d37; align-self: flex-end; }
+#main footer { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #161717; }
+#main footer [contenteditable] { flex: 1; background: #242626; border-radius: 22px; padding: 9px 14px; min-height: 40px; }
+button { background: none; border: 0; color: #ccc; display: inline-flex; align-items: center; justify-content: center; }
+.login { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: #fcf5eb; color: #111; }
+</style>
+</head>
+<body>
+<div id="app"><div></div></div>
+<script>
+"use strict";
+// --- a small event model and the modules car.js looks up ---
+class Model {
+    constructor(o) { Object.assign(this, o); this.handlers = {}; }
+    on(names, f) { names.split(" ").forEach((n) => (this.handlers[n] ||= []).push(f)); }
+    once(n, f) { const g = (...a) => { this.handlers[n] = this.handlers[n].filter((h) => h !== g); f(...a); }; this.on(n, g); }
+    fire(n, ...a) { (this.handlers[n] || []).slice().forEach((f) => f(...a)); }
+}
+class Collection extends Model {
+    constructor() { super({}); this.items = []; }
+    get(id) { const key = String(id && (id._serialized || id)); return this.items.find((i) => i.id._serialized === key); }
+    getModelsArray() { return this.items.slice(); }
+    add(m) { this.items.push(m); this.fire("add", m); }
+}
+const wid = (s) => ({ _serialized: s, toString: () => s });
+const now = () => Math.floor(Date.now() / 1000);
+const Chat = new Collection(), Contact = new Collection(), Msg = new Collection();
+const ME = "550000000000@c.us";
+function person(id, name, pushname) { const c = { id: wid(id), name, pushname }; Contact.items.push(c); return c; }
+function chat(id, name, extra) {
+    const msgs = new Collection();
+    const c = Object.assign(new Model({ id: wid(id), formattedTitle: name, unreadCount: 0, t: now() - 3600, mute: { expiration: 0 }, archive: false, active: false, msgs }), extra);
+    Chat.items.push(c);
+    return c;
+}
+let n = 0;
+function message(c, text, o = {}) {
+    const m = new Model(Object.assign({ id: { _serialized: "m" + ++n, remote: c.id, fromMe: !!o.mine }, from: c.id, type: "chat", body: text, t: now(), isNewMsg: true }, o));
+    c.msgs.items.push(m); c.t = m.t;
+    if (!o.mine) c.unreadCount++;
+    Msg.add(m); draw();
+    return m;
+}
+person("5511911111111@c.us", "Ana Souza"); person("5511922222222@c.us", "Mariana Lima"); person("5511933333333@c.us", "João Pereira");
+person("5511944444444@c.us", undefined, "Stranger"); person("5511955555555@c.us", "Ana Paula");
+const ana = chat("5511911111111@c.us", "Ana Souza", { t: now() - 60 }), mariana = chat("5511922222222@c.us", "Mariana Lima"), joao = chat("5511933333333@c.us", "João Pereira"),
+    family = chat("12036300000000@g.us", "Família"), work = chat("12036311111111@g.us", "Trabalho", { mute: { expiration: -1 } });
+for (let i = 0; i < 14; i++) chat(`55119660000${10 + i}@c.us`, "Contact " + (i + 1), { t: now() - 7200 - i * 600 });
+
+const sent = [];
+const modules = {
+    WAWebCollections: { Chat, Contact, Msg },
+    WAWebWidFactory: { createWid: wid },
+    WAWebFindChatAction: { findOrCreateLatestChat: async (w) => ({ chat: Chat.get(w) || chat(w._serialized, w._serialized.split("@")[0]) }) },
+    WAWebQueryExistsJob: { queryWidExists: async (w) => (w._serialized.startsWith("5511") ? { wid: w } : null) },
+    WAWebChatLoadMessages: { loadEarlierMsgs: async () => [] },
+    WAWebContactProfilePicThumbBridge: { requestProfilePicFromServer: async () => null },
+    WAWebUpdateUnreadChatAction: { sendSeen: async ({ chat }) => { chat.unreadCount = 0; chat.fire("change:unreadCount", chat); Chat.fire("change:unreadCount", chat); draw(); } },
+    WAWebCmd: { Cmd: { openChatBottom: async ({ chat }) => open(chat) } },
+    WAWebSendTextMsgChatAction: { sendTextMsgToChat: async (c, text) => { sent.push({ to: c.id._serialized, text }); message(c, text, { mine: true }); } },
+};
+window.require = (name) => { if (!modules[name] || !fake.loaded) throw new Error("no module " + name); return modules[name]; };
+
+// --- the page ---
+const root = document.querySelector("#app > div");
+let current = null;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+function frame() {
+    root.innerHTML = `<div class="two"><header data-testid="chatlist-header"><button aria-label="Chats">◉</button><button aria-label="Status">◌</button></header>
+        <div data-testid="drawer-left"></div>
+        <div class="list"><div id="side"><div class="search"><div contenteditable="true" role="textbox"></div></div><div id="pane-side"><div role="list"></div></div></div></div>
+        <div class="pane"><div class="intro">WhatsApp for Windows</div></div></div>`;
+    root.querySelector("[role=list]").addEventListener("click", (e) => { const row = e.target.closest("[role=listitem]"); if (row) open(Chat.get(row.dataset.id)); });
+    draw();
+}
+function open(c) {
+    Chat.items.forEach((i) => (i.active = i === c)); current = c;
+    const pane = root.querySelector(".pane");
+    if (!c) { pane.innerHTML = '<div class="intro">WhatsApp for Windows</div>'; return; }
+    pane.innerHTML = `<div id="main"><header><i></i><span dir="auto">${esc(c.formattedTitle)}</span><button aria-label="Menu"><span data-icon="more">⋮</span></button></header>
+        <div class="messages"></div><footer><button aria-label="Attach">＋</button><div contenteditable="true" role="textbox"></div>
+        <button aria-label="Send"><span data-icon="wds-ic-send-filled"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="#21c063" d="M3 20V4l19 8z"/></svg></span></button></footer></div>`;
+    const box = pane.querySelector("footer [contenteditable]");
+    pane.querySelector("[aria-label=Send]").onclick = () => { if (box.innerText.trim()) { const text = box.innerText.trim(); box.innerText = ""; sent.push({ to: c.id._serialized, text }); message(c, text, { mine: true }); } };
+    if (c.unreadCount) modules.WAWebUpdateUnreadChatAction.sendSeen({ chat: c });
+    draw();
+}
+function draw() {
+    const list = root.querySelector("[role=list]");
+    if (!list) return;
+    list.innerHTML = Chat.items.slice().sort((a, b) => b.t - a.t).map((c) => { const last = c.msgs.items.at(-1);
+        return `<div role="listitem" data-id="${c.id._serialized}"><i></i><div class="t"><span title="${esc(c.formattedTitle)}">${esc(c.formattedTitle)}</span>${esc((last && last.body) || "…")}</div>${c.unreadCount ? `<b>${c.unreadCount}</b>` : ""}</div>`; }).join("");
+    const box = root.querySelector(".messages");
+    if (box) box.innerHTML = current.msgs.items.map((m) => `<div class="${m.id.fromMe ? "out" : "in"}"><span class="selectable-text copyable-text">${esc(m.body)}</span></div>`).join("");
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") open(null); });
+
+const fake = window.fake = {
+    loaded: false, sent, modules, message, open, chats: { ana, mariana, joao, family, work },
+    signIn() { this.loaded = true; frame(); },
+    logIn() { root.innerHTML = '<div class="login"><h2>Scan to log in</h2><canvas width="228" height="228" style="background:#111"></canvas></div>'; },
+    /** A message as it arrives: "ana", text, sender for a group. */
+    receive(who, text, o = {}) { const c = this.chats[who]; return message(c, text, Object.assign(c.id._serialized.endsWith("@g.us") ? { author: wid("5511933333333@c.us") } : {}, o)); },
+};
+if (location.search.includes("login")) { fake.logIn(); } else setTimeout(() => fake.signIn(), 300);
+// Driven from the PC: /next gives one command at a time (tools/fake-whatsapp/serve.mjs).
+if (location.protocol.startsWith("http") && !window.__test) (async function poll() {
+    for (;;) {
+        try { const r = await fetch("/next"); if (r.status === 200) { const { run } = await r.json(); let out; try { out = await (0, eval)(run); } catch (e) { out = String(e); } await fetch("/result", { method: "POST", body: JSON.stringify(out ?? null) }); } }
+        catch (e) { await new Promise((f) => setTimeout(f, 1000)); }
+    }
+})();
+</script>
+</body>
+</html>

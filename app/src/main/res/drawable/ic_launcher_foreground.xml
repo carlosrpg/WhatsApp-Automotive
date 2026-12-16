@@ -1,0 +1,5 @@
+<!-- A speech bubble with a car in it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M38,28h32a12,12 0 0,1 12,12v20a12,12 0 0,1 -12,12H54l-13,11V72h-3a12,12 0 0,1 -12,-12V40a12,12 0 0,1 12,-12z" />
+    <path android:fillColor="#0E7C55" android:fillType="evenOdd" android:pathData="M40.5,47l3.2,-7.6a4,4 0 0,1 3.7,-2.4h13.2a4,4 0 0,1 3.7,2.4l3.2,7.6a4,4 0 0,1 2.5,3.7V60a2,2 0 0,1 -2,2h-2.6a2,2 0 0,1 -2,-2v-1.6H44.6V60a2,2 0 0,1 -2,2H40a2,2 0 0,1 -2,-2v-9.3a4,4 0 0,1 2.5,-3.7zM45.2,46.4h17.6l-2.4,-5.6H47.6zM44,54.6a2.2,2.2 0 1,0 0,-4.4a2.2,2.2 0 0,0 0,4.4zM64,54.6a2.2,2.2 0 1,0 0,-4.4a2.2,2.2 0 0,0 0,4.4z" />
+</vector>

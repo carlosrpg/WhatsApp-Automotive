@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="send_label">Enviar mensagem no WhatsApp</string>
+    <string name="reply_label">Responder no WhatsApp</string>
+    <string name="channel_messages">Mensagens</string>
+    <string name="channel_service">Sempre ligado</string>
+    <string name="service_running">Aguardando mensagens</string>
+    <string name="me">Você</string>
+    <string name="reply">Responder</string>
+    <string name="mark_read">Marcar como lida</string>
+
+    <string name="setup_title">Suas mensagens, só para você</string>
+    <string name="setup_text">Este WhatsApp só abre e avisa de mensagens enquanto o seu celular estiver conectado ao carro por Bluetooth. Sem ele, ninguém no carro vê nada.</string>
+    <string name="setup_no_phone">Nenhum celular conectado</string>
+    <string name="setup_no_phone_hint">Conecte o seu ao carro por Bluetooth. Ele aparece aqui sozinho.</string>
+    <string name="bluetooth_settings">Configurações de Bluetooth</string>
+    <string name="setup_which_phone">Qual é o seu celular?</string>
+    <string name="connected_now">Conectado agora</string>
+    <string name="setup_name">Seu nome</string>
+    <string name="setup_continue">Vincular a este celular e continuar</string>
+    <string name="add_title">Adicionar outra pessoa</string>
+    <string name="cancel">Cancelar</string>
+    <string name="close">Fechar</string>
+    <string name="back">Voltar</string>
+
+    <string name="locked_title">Bloqueado</string>
+    <string name="locked_text">Conecte o celular da pessoa cujo WhatsApp você quer abrir.</string>
+    <string name="not_connected">Não conectado</string>
+    <string name="accounts">Pessoas</string>
+    <string name="locked_account">Bloqueado</string>
+    <string name="connect_to_open">Conecte %1$s para abrir</string>
+    <string name="not_linked">Ainda não conectado. Toque para ler o código.</string>
+    <string name="last_checked">Conectado · verificado %1$s</string>
+    <string name="remove">Remover</string>
+    <string name="remove_yes">Remover e sair</string>
+    <string name="car_layout">Visual para o carro</string>
+    <string name="car_layout_hint">Textos e botões maiores, uma coisa por vez. Desligue se o WhatsApp ficar estranho depois de uma atualização.</string>
+    <string name="on">Ligado</string>
+    <string name="off">Desligado</string>
+    <string name="quicksettings_yes">Mostra as novas mensagens sobre qualquer app e aceita respostas por voz.</string>
+    <string name="quicksettings_no">Instale ou atualize o QuickSettings para ver as novas mensagens sobre qualquer app.</string>
+
+    <string name="opening">Abrindo o WhatsApp…</string>
+    <string name="offline">Sem internet. Tentando de novo…</string>
+    <string name="link_title">Conecte o WhatsApp de %1$s</string>
+    <string name="link_steps">No celular: WhatsApp › Configurações › Dispositivos conectados › Conectar dispositivo. Aponte para o código abaixo.</string>
+    <string name="limited">O WhatsApp mudou: as mensagens podem não ser avisadas até este app ser atualizado.</string>
+    <string name="chats">Conversas</string>
+    <string name="speak_message">Falar uma mensagem</string>
+    <string name="speak_search">Buscar por voz</string>
+    <string name="speak_more">Falar mais</string>
+    <string name="speak_again">Falar de novo</string>
+    <string name="listening">Ouvindo…</string>
+    <string name="discard">Descartar</string>
+    <string name="send">Enviar</string>
+    <string name="send_who">Enviar para quem?</string>
+    <string name="sent">Enviada</string>
+
+    <string name="error_locked">Bloqueado: conecte o seu celular ao carro por Bluetooth.</string>
+    <string name="error_not_linked">O WhatsApp ainda não está conectado. Abra o WhatsApp Automotive e leia o código.</string>
+    <string name="error_not_ready">O WhatsApp ainda não está pronto. Tente de novo em instantes.</string>
+    <string name="error_nobody">Ninguém com esse nome ou número foi encontrado.</string>
+    <string name="error_no_voice">Nada aqui consegue ouvir: instale o QuickSettings ou permita o microfone.</string>
+    <string name="error_nothing_heard">Nada foi ouvido.</string>
+    <string name="error_other">O WhatsApp não aceitou isso.</string>
+
+    <string name="type_image">Foto</string>
+    <string name="type_video">Vídeo</string>
+    <string name="type_voice">Mensagem de voz</string>
+    <string name="type_audio">Áudio</string>
+    <string name="type_document">Documento</string>
+    <string name="type_sticker">Figurinha</string>
+    <string name="type_location">Localização</string>
+    <string name="type_contact">Contato</string>
+    <string name="type_poll">Enquete</string>
+</resources>

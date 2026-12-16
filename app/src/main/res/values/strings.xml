@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">WhatsApp Automotive</string>
+    <string name="send_label">Send a WhatsApp message</string>
+    <string name="reply_label">Reply on WhatsApp</string>
+    <string name="channel_messages">Messages</string>
+    <string name="channel_service">Always on</string>
+    <string name="service_running">Listening for messages</string>
+    <string name="me">You</string>
+    <string name="reply">Reply</string>
+    <string name="mark_read">Mark as read</string>
+
+    <string name="setup_title">Your messages, only for you</string>
+    <string name="setup_text">This WhatsApp will open, and announce messages, only while your phone is connected to the car by Bluetooth. Without it nobody in the car can see anything.</string>
+    <string name="setup_no_phone">No phone connected</string>
+    <string name="setup_no_phone_hint">Connect yours to the car by Bluetooth. It shows here on its own.</string>
+    <string name="bluetooth_settings">Bluetooth settings</string>
+    <string name="setup_which_phone">Which phone is yours?</string>
+    <string name="connected_now">Connected now</string>
+    <string name="setup_name">Your name</string>
+    <string name="setup_continue">Lock to this phone and continue</string>
+    <string name="add_title">Add another person</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="back">Back</string>
+
+    <string name="locked_title">Locked</string>
+    <string name="locked_text">Connect the phone of the person whose WhatsApp you want to open.</string>
+    <string name="not_connected">Not connected</string>
+    <string name="accounts">People</string>
+    <string name="locked_account">Locked</string>
+    <string name="connect_to_open">Connect %1$s to open</string>
+    <string name="not_linked">Not linked yet. Tap to scan the code.</string>
+    <string name="last_checked">Signed in · checked %1$s</string>
+    <string name="remove">Remove</string>
+    <string name="remove_yes">Remove and sign out</string>
+    <string name="car_layout">Car layout</string>
+    <string name="car_layout_hint">Larger text and buttons, one thing at a time. Turn off if WhatsApp looks wrong after an update.</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="quicksettings" translatable="false">QuickSettings</string>
+    <string name="quicksettings_yes">Shows new messages over any app and takes spoken replies.</string>
+    <string name="quicksettings_no">Install or update QuickSettings to see new messages over any app.</string>
+
+    <string name="opening">Opening WhatsApp…</string>
+    <string name="offline">No internet. Trying again…</string>
+    <string name="link_title">Link %1$s’s WhatsApp</string>
+    <string name="link_steps">On the phone: WhatsApp › Settings › Linked devices › Link a device. Point it at the code below.</string>
+    <string name="limited">WhatsApp has changed: messages may not be announced until this app is updated.</string>
+    <string name="chats">Chats</string>
+    <string name="speak_message">Speak a message</string>
+    <string name="speak_search">Search by voice</string>
+    <string name="speak_more">Say more</string>
+    <string name="speak_again">Say it again</string>
+    <string name="listening">Listening…</string>
+    <string name="discard">Discard</string>
+    <string name="send">Send</string>
+    <string name="send_who">Send to whom?</string>
+    <string name="sent">Sent</string>
+
+    <string name="error_locked">Locked: connect your phone to the car by Bluetooth.</string>
+    <string name="error_not_linked">WhatsApp is not linked yet. Open WhatsApp Automotive and scan the code.</string>
+    <string name="error_not_ready">WhatsApp is not ready yet. Try again in a moment.</string>
+    <string name="error_nobody">Nobody by that name or number was found.</string>
+    <string name="error_no_voice">Nothing here can listen: install QuickSettings, or allow the microphone.</string>
+    <string name="error_nothing_heard">Nothing was heard.</string>
+    <string name="error_other">WhatsApp did not accept that.</string>
+
+    <string name="type_image">Photo</string>
+    <string name="type_video">Video</string>
+    <string name="type_voice">Voice message</string>
+    <string name="type_audio">Audio</string>
+    <string name="type_document">Document</string>
+    <string name="type_sticker">Sticker</string>
+    <string name="type_location">Location</string>
+    <string name="type_contact">Contact</string>
+    <string name="type_poll">Poll</string>
+</resources>

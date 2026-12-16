@@ -1,0 +1,57 @@
+package com.carlosrpg.whatsappauto
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.util.Log
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebNotification
+import org.mozilla.geckoview.WebNotificationDelegate
+
+/** The one Gecko runtime of the process and its built-in extension (assets/extension). Main thread only. */
+@SuppressLint("StaticFieldLeak") // the application context
+object Engine {
+    private const val TAG = "WaEngine"
+
+    /** WhatsApp Web is drawn this much larger than its desktop size: text and buttons read and hit at arm's length. */
+    private const val SCALE = 1.6f
+
+    private var runtime: GeckoRuntime? = null
+    private var extension: WebExtension? = null
+    private val waiting = ArrayList<(WebExtension) -> Unit>()
+
+    /** WhatsApp's own web notifications: what is left to go by when its page could not be listened to. */
+    var onWebNotification: (title: String, text: String) -> Unit = { _, _ -> }
+
+    fun runtime(context: Context): GeckoRuntime = runtime ?: GeckoRuntime.create(
+        context.applicationContext,
+        GeckoRuntimeSettings.Builder()
+            .consoleOutput(BuildConfig.DEBUG)
+            .remoteDebuggingEnabled(BuildConfig.DEBUG)
+            .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_DARK)
+            .displayDensityOverride(context.resources.displayMetrics.density * SCALE)
+            .doubleTapZoomingEnabled(false)
+            .inputAutoZoomEnabled(false)
+            .aboutConfigEnabled(false)
+            .build(),
+    ).also { created ->
+        runtime = created
+        created.webNotificationDelegate = object : WebNotificationDelegate {
+            override fun onShowNotification(notification: WebNotification) =
+                onWebNotification(notification.title.orEmpty(), notification.text.orEmpty())
+            override fun onCloseNotification(notification: WebNotification) = Unit
+        }
+        created.webExtensionController.ensureBuiltIn("resource://android/assets/extension/", "car@whatsappauto.carlosrpg").accept({ ext ->
+            extension = ext ?: return@accept
+            waiting.forEach { it(ext) }
+            waiting.clear()
+        }, { Log.e(TAG, "the page extension did not install", it) })
+    }
+
+    /** Runs [action] once the extension is in: a page loaded before it would go without the car layout and the link to the app. */
+    fun withExtension(context: Context, action: (WebExtension) -> Unit) {
+        runtime(context)
+        extension?.let(action) ?: waiting.add(action)
+    }
+}
