@@ -47,6 +47,9 @@
     /** A media message's body is its thumbnail: only its caption is text. */
     const textOf = (msg) => (msg.type === "chat" ? msg.body : msg.caption) || "";
 
+    /** Put behind WhatsApp's own chat lock: never announced, listed or read out. */
+    const locked = (chat) => { try { return !!mod("WAWebChatGetters").getIsLocked(chat); } catch (e) { return false; } };
+
     const SPOKEN = new Set(["chat", "image", "video", "gif", "ptt", "audio", "document", "sticker", "location",
         "vcard", "multi_vcard", "poll_creation"]);
 
@@ -69,7 +72,7 @@
         const bridge = mod("WAWebContactProfilePicThumbBridge");
         if (!bridge) return null;
         try {
-            const pic = await within(bridge.requestProfilePicFromServer(chat.id), 3000);
+            const pic = await within(bridge.requestProfilePicFromServer(chat), 3000);
             return (pic && pic.eurl) || null;
         } catch (e) { return null; } // none, or hidden from this account
     }
@@ -80,7 +83,7 @@
         const id = idOf(msg.id.remote);
         if (msg.id.fromMe || !isPerson(id) || !SPOKEN.has(msg.type) || (msg.t || 0) < openedAt - FRESH_S) return;
         const chat = store().Chat.get(msg.id.remote);
-        if (muted(chat) || (chat && chat.archive)) return;
+        if (chat && (muted(chat) || chat.archive || locked(chat))) return;
         const out = messageOf(msg);
         out.event = "message";
         out.avatar = chat ? await pictureOf(chat) : null;
@@ -128,11 +131,14 @@
     function setView(view) {
         root.setAttribute("data-car-view", view);
         const chat = view === "chat" ? activeChat() : null;
-        const now = { event: "view", view: view, chat: chat ? idOf(chat.id) : "", name: chat ? chatName(chat) : "" };
+        const now = { event: "view", view: view, panel: !!panelBack(), chat: chat ? idOf(chat.id) : "", name: chat ? chatName(chat) : "" };
         if (JSON.stringify(now) === lastView) return;
         lastView = JSON.stringify(now);
         post(now);
     }
+
+    /** The back (or close) button of the side panel on screen (settings, new chat, contact details); null with none. */
+    const panelBack = () => document.querySelector(["left", "middle", "right"].map((d) => `[data-testid="drawer-${d}"] header button`).join());
 
     function activeChat() {
         const s = store();
@@ -196,7 +202,7 @@
             const old = found.get(id);
             if (!old || old.rank < rank) found.set(id, { id, name, rank, recent });
         };
-        s.Chat.getModelsArray().forEach((c) => add(idOf(c.id), chatName(c), match(chatName(c), wanted), c.t || 0));
+        s.Chat.getModelsArray().filter((c) => !locked(c)).forEach((c) => add(idOf(c.id), chatName(c), match(chatName(c), wanted), c.t || 0));
         // Only people in the address book: every stranger of every group is a contact too.
         s.Contact.getModelsArray().filter((c) => c.name && !c.isMe).forEach((c) => add(idOf(c.id), contactName(c), match(contactName(c), wanted), 0));
         const best = Math.max(0, ...[...found.values()].map((f) => f.rank));
@@ -216,20 +222,26 @@
 
     const editable = (where) => document.querySelector(`${where} [contenteditable="true"], ${where} input[type="text"]`);
 
-    function type(where, text, replace) {
+    /** Empties a text box the way a keyboard does. WhatsApp's editor keeps its own copy of the text and ignores execCommand's delete. */
+    async function clear(box) {
+        box.focus();
+        if (box.select) { box.select(); document.execCommand("delete"); return; }
+        if (!box.innerText.trim()) return;
+        window.getSelection().selectAllChildren(box);
+        await sleep(100); // the editor follows the selection a moment later
+        box.dispatchEvent(new InputEvent("beforeinput", { inputType: "deleteContentBackward", bubbles: true, cancelable: true }));
+        await sleep(100);
+    }
+
+    async function type(where, text, replace) {
         const box = editable(where);
         if (!box) return false;
+        if (replace) await clear(box);
         box.focus();
-        if (replace) document.execCommand("selectAll");
         return document.execCommand("insertText", false, text);
     }
 
-    function pressSend() {
-        const icon = document.querySelector('#main footer [data-icon="wds-ic-send-filled"], #main footer [data-icon="send"], #main footer button[aria-label="Send"]');
-        const button = icon && (icon.closest("button, [role=button]") || icon);
-        if (button) button.click();
-        return !!button;
-    }
+    const sendText = (chat, text) => mod("WAWebSendTextMsgChatAction").sendTextMsgToChat(chat, text, {});
 
     async function openConversation(id) {
         const chat = await chatOf(id);
@@ -251,8 +263,11 @@
         },
 
         back() {
-            // Escape closes a conversation in WhatsApp Web; the list comes to the front whether or not it does.
-            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true }));
+            const panel = panelBack();
+            if (panel) { panel.click(); return {}; }
+            // The list comes to the front whether or not WhatsApp closes the conversation.
+            const cmd = mod("WAWebCmd");
+            if (cmd && cmd.Cmd.closeActiveChat) cmd.Cmd.closeActiveChat();
             setView("list");
             return {};
         },
@@ -267,7 +282,7 @@
         },
 
         chats({ limit = 10, unread = false }) {
-            const all = store().Chat.getModelsArray().filter((c) => isPerson(idOf(c.id)) && !c.archive && (!unread || c.unreadCount));
+            const all = store().Chat.getModelsArray().filter((c) => isPerson(idOf(c.id)) && !c.archive && !locked(c) && (!unread || c.unreadCount));
             return { chats: all.sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, limit).map((c) => ({ id: idOf(c.id), name: chatName(c), unread: Math.max(0, c.unreadCount || 0), time: c.t || 0, muted: muted(c) })) };
         },
 
@@ -286,42 +301,43 @@
         async send({ chat, text }) {
             const c = await chatOf(chat);
             if (!c) throw new Error("no_chat");
-            const action = mod("WAWebSendTextMsgChatAction");
-            if (action && action.sendTextMsgToChat) await action.sendTextMsgToChat(c, text, {});
-            else {
-                // The way a person does it: open the conversation, type, press send.
-                await openConversation(chat);
-                if (!type("#main footer", text, true)) throw new Error("no_compose_box");
-                await sleep(250);
-                if (!pressSend()) throw new Error("no_send_button");
-            }
+            await sendText(c, text);
             return { name: chatName(c) };
         },
 
         async read({ chat }) {
             const c = await chatOf(chat);
-            await mod("WAWebUpdateUnreadChatAction").sendSeen({ chat: c, threadId: undefined });
+            await mod("WAWebUpdateUnreadChatAction").sendSeen({ chat: c, threadId: undefined, afterAvailable: false }); // or it waits until someone looks at the page
             return {};
         },
 
         async open({ chat, text }) {
             const c = await openConversation(chat);
-            if (text) type("#main footer", text, true);
+            if (text) await type("#main footer", text, true);
             return { name: chatName(c) };
         },
 
         /** Dictated words: into the open conversation's draft, else into the chat search. */
-        insert({ text }) {
+        async insert({ text }) {
             const inChat = root.getAttribute("data-car-view") === "chat";
-            if (!type(inChat ? "#main footer" : "#side", text, !inChat)) throw new Error("no_text_box");
+            if (!await type(inChat ? "#main footer" : "#side", text, !inChat)) throw new Error("no_text_box");
             return { draft: inChat };
         },
 
-        async sendDraft() { if (!pressSend()) throw new Error("no_send_button"); return {}; },
-
-        clearDraft() {
+        /** Sends what is in the open conversation's box. Not by its button: that one has only a translated name, and others beside it. */
+        async sendDraft() {
             const box = editable("#main footer");
-            if (box) { box.focus(); document.execCommand("selectAll"); document.execCommand("delete"); }
+            const chat = activeChat();
+            const text = box ? box.innerText.trim() : "";
+            if (!chat || !text) throw new Error("no_text");
+            await sendText(chat, text);
+            await clear(box);
+            return {};
+        },
+
+        async clearDraft() {
+            const box = editable("#main footer");
+            if (box) await clear(box);
             return {};
         },
     };

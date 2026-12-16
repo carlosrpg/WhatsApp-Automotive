@@ -12,7 +12,8 @@ html[data-car]:not([data-car="off"]) {
 
 html[data-car="narrow"] #app,
 html[data-car="narrow"] #app > div,
-html[data-car="narrow"] #app div.two {
+html[data-car="narrow"] [data-testid="wa-web-main-screen"],
+html[data-car="narrow"] [data-testid="wa-web-main-screen"] > div {
     min-width: 0 !important;
     width: 100% !important;
     max-width: none !important;
@@ -20,34 +21,38 @@ html[data-car="narrow"] #app div.two {
     height: 100% !important;
 }
 
-/* The list fills the screen; the conversation, or the "WhatsApp for Windows" page in its place, waits behind it.
-   Hidden, not removed: both keep their size, so their virtual lists stay filled. Never an element that holds both
-   panes, whatever the page's nesting is. */
-html[data-car="narrow"][data-car-view="list"] div:has(> #side):not(:has(#main)) {
+/* The pane that waits behind keeps the full width, so its virtual list stays filled and does not lay itself out again
+   on every change of screen. Never an element that holds both panes, whatever the page's nesting is. */
+html[data-car="narrow"] div:has(> #side):not(:has(#main)),
+html[data-car="narrow"] #main,
+html[data-car="narrow"] div:has(> #main):not(:has(#side)) {
     flex: 1 1 100% !important;
     width: 100% !important;
     max-width: none !important;
 }
-html[data-car="narrow"][data-car-view="list"] div:has(> #side):not(:has(#main)) ~ div:not([data-testid^="drawer"]),
-html[data-car="narrow"][data-car-view="list"] #main {
+html[data-car="narrow"][data-car-view="list"] div:has(> #side):not(:has(#main)) ~ div:not([data-testid^="drawer"]):not([id]),
+html[data-car="narrow"][data-car-view="list"] #main,
+html[data-car="narrow"][data-car-view="chat"] div:has(> #side):not(:has(#main)),
+html[data-car="narrow"][data-car-view="chat"] [data-testid="wa-web-main-screen"] > div > header {
     visibility: hidden !important;
     position: absolute !important;
     inset: 0 !important;
     z-index: -1 !important;
 }
 
-html[data-car="narrow"][data-car-view="chat"] div:has(> #side):not(:has(#main)),
-html[data-car="narrow"][data-car-view="chat"] header[data-testid="chatlist-header"],
-html[data-car="narrow"][data-car-view="chat"] div.two > header {
-    visibility: hidden !important;
+/* The side panels (settings, new chat, contact details) take the screen too, one at a time; closed, they leave a line. */
+html[data-car="narrow"] [data-testid="drawer-left"],
+html[data-car="narrow"] [data-testid="drawer-middle"],
+html[data-car="narrow"] [data-testid="drawer-right"] {
+    border-width: 0 !important;
+}
+html[data-car="narrow"] [data-testid="drawer-left"]:has(> * > *),
+html[data-car="narrow"] [data-testid="drawer-middle"]:has(> * > *),
+html[data-car="narrow"] [data-testid="drawer-right"]:has(> * > *) {
     position: absolute !important;
     inset: 0 !important;
-    z-index: -1 !important;
-}
-html[data-car="narrow"][data-car-view="chat"] #main,
-html[data-car="narrow"][data-car-view="chat"] div:has(> #main):not(:has(#side)) {
-    flex: 1 1 100% !important;
-    width: 100% !important;
+    min-width: 0 !important;
+    width: auto !important; /* what its margin leaves: the left one stands beside the icon rail */
     max-width: none !important;
 }
 
@@ -74,18 +79,6 @@ html[data-car]:not([data-car="off"]) #main header span[dir="auto"] {
     font-size: 20px !important;
 }
 
-/* The compose row: every button a full fingertip, the text as large as the messages. */
-html[data-car]:not([data-car="off"]) #main footer button,
-html[data-car]:not([data-car="off"]) #main footer [role="button"],
-html[data-car]:not([data-car="off"]) #main header button,
-html[data-car]:not([data-car="off"]) #main header [role="button"] {
-    min-width: 52px !important;
-    min-height: 52px !important;
-}
-html[data-car]:not([data-car="off"]) #main footer [data-icon] svg {
-    width: 30px !important;
-    height: 30px !important;
-}
 html[data-car]:not([data-car="off"]) #main footer [contenteditable="true"] {
     font-size: 20px !important;
     line-height: 1.4 !important;

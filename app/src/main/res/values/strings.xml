@@ -47,7 +47,6 @@
     <string name="link_title">Link %1$s’s WhatsApp</string>
     <string name="link_steps">On the phone: WhatsApp › Settings › Linked devices › Link a device. Point it at the code below.</string>
     <string name="limited">WhatsApp has changed: messages may not be announced until this app is updated.</string>
-    <string name="chats">Chats</string>
     <string name="speak_message">Speak a message</string>
     <string name="speak_search">Search by voice</string>
     <string name="speak_more">Say more</string>

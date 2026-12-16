@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity() {
     private fun ChatPage(account: Account, session: WaSession) {
         val state by session.state.collectAsState()
         val view by session.view.collectAsState()
-        BackHandler { if (view.inChat) session.post("back") else moveTaskToBack(true) }
+        BackHandler { if (view.inChat || view.panel) session.post("back") else moveTaskToBack(true) }
         LaunchedEffect(view, onShow) { app.hub.onScreen = if (onShow && view.inChat) account.id to view.chat else null }
         Column(Modifier.fillMaxSize()) {
             if (state == PageState.LOGIN) LinkHelp(account)
@@ -319,7 +319,7 @@ class MainActivity : ComponentActivity() {
             said?.let { Label(it, 18.sp, Ui.Amber, modifier = Modifier.padding(horizontal = 12.dp)) }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 val ready = state == PageState.READY || state == PageState.LIMITED
-                if (view.inChat) RoundButton(Icons.Back, stringResource(R.string.chats)) { session.post("back") }
+                if (view.inChat || view.panel) RoundButton(Icons.Back, stringResource(R.string.back)) { session.post("back") }
                 when {
                     listening != null -> BigButton(stringResource(R.string.listening), Modifier.weight(1f), Icons.Mic, pulse = true) { listening?.cancel() }
                     draft -> {

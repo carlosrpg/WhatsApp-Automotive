@@ -27,8 +27,8 @@ import kotlin.coroutines.resume
 /** Where an account's page is. LIMITED: signed in, but WhatsApp's page could not be listened to (it changed). */
 enum class PageState { LOADING, OFFLINE, LOGIN, LIMITED, READY }
 
-/** What the page shows: the chat list, or the conversation [chat] called [name]. */
-data class PageView(val inChat: Boolean = false, val chat: String = "", val name: String = "")
+/** What the page shows: the chat list, or the conversation [chat] called [name]; [panel]: settings, a contact or the like over it. */
+data class PageView(val inChat: Boolean = false, val panel: Boolean = false, val chat: String = "", val name: String = "")
 
 class WaException(message: String) : Exception(message)
 
@@ -172,7 +172,7 @@ class WaSession(private val context: Context, val account: String, private val o
                     else -> PageState.LOADING
                 }
             }
-            "view" -> _view.value = PageView(msg.optString("view") == "chat", msg.optString("chat"), msg.optString("name"))
+            "view" -> _view.value = PageView(msg.optString("view") == "chat", msg.optBoolean("panel"), msg.optString("chat"), msg.optString("name"))
         }
         onEvent(this, msg)
     }

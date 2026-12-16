@@ -29,7 +29,6 @@ object Engine {
         GeckoRuntimeSettings.Builder()
             .consoleOutput(BuildConfig.DEBUG)
             .remoteDebuggingEnabled(BuildConfig.DEBUG)
-            .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_DARK)
             .displayDensityOverride(context.resources.displayMetrics.density * SCALE)
             .doubleTapZoomingEnabled(false)
             .inputAutoZoomEnabled(false)
@@ -37,6 +36,8 @@ object Engine {
             .build(),
     ).also { created ->
         runtime = created
+        // Once more: what the builder is given does not reach the pages, which then stay white at night.
+        created.settings.preferredColorScheme = GeckoRuntimeSettings.COLOR_SCHEME_DARK
         created.webNotificationDelegate = object : WebNotificationDelegate {
             override fun onShowNotification(notification: WebNotification) =
                 onWebNotification(notification.title.orEmpty(), notification.text.orEmpty())

@@ -45,7 +45,6 @@
     <string name="link_title">Conecte o WhatsApp de %1$s</string>
     <string name="link_steps">No celular: WhatsApp › Configurações › Dispositivos conectados › Conectar dispositivo. Aponte para o código abaixo.</string>
     <string name="limited">O WhatsApp mudou: as mensagens podem não ser avisadas até este app ser atualizado.</string>
-    <string name="chats">Conversas</string>
     <string name="speak_message">Falar uma mensagem</string>
     <string name="speak_search">Buscar por voz</string>
     <string name="speak_more">Falar mais</string>

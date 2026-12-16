@@ -48,6 +48,8 @@ test("announces what a person wrote, and nothing else", async () => {
     p.fake.receive("family", "jantar?");
     p.fake.receive("joao", "BASE64THUMB", { type: "image", caption: "olha" });
     p.fake.receive("work", "muted");
+    p.fake.chats.mariana.locked = true;
+    p.fake.receive("mariana", "behind the chat lock");
     p.fake.receive("ana", "old", { t: 1000 });
     p.fake.receive("ana", "history", { isNewMsg: false });
     p.fake.receive("ana", "", { type: "e2e_notification" });

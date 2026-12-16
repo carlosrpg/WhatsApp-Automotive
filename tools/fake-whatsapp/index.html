@@ -89,7 +89,8 @@ const modules = {
     WAWebChatLoadMessages: { loadEarlierMsgs: async () => [] },
     WAWebContactProfilePicThumbBridge: { requestProfilePicFromServer: async () => null },
     WAWebUpdateUnreadChatAction: { sendSeen: async ({ chat }) => { chat.unreadCount = 0; chat.fire("change:unreadCount", chat); Chat.fire("change:unreadCount", chat); draw(); } },
-    WAWebCmd: { Cmd: { openChatBottom: async ({ chat }) => open(chat) } },
+    WAWebCmd: { Cmd: { openChatBottom: async ({ chat }) => open(chat), closeActiveChat: () => open(null) } },
+    WAWebChatGetters: { getIsLocked: (c) => !!c.locked },
     WAWebSendTextMsgChatAction: { sendTextMsgToChat: async (c, text) => { sent.push({ to: c.id._serialized, text }); message(c, text, { mine: true }); } },
 };
 window.require = (name) => { if (!modules[name] || !fake.loaded) throw new Error("no module " + name); return modules[name]; };
@@ -99,10 +100,10 @@ const root = document.querySelector("#app > div");
 let current = null;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 function frame() {
-    root.innerHTML = `<div class="two"><header data-testid="chatlist-header"><button aria-label="Chats">◉</button><button aria-label="Status">◌</button></header>
+    root.innerHTML = `<div data-testid="wa-web-main-screen" style="height:100%"><div class="two"><header data-testid="chatlist-header"><button aria-label="Chats">◉</button><button aria-label="Status">◌</button></header>
         <div data-testid="drawer-left"></div>
         <div class="list"><div id="side"><div class="search"><div contenteditable="true" role="textbox"></div></div><div id="pane-side"><div role="list"></div></div></div></div>
-        <div class="pane"><div class="intro">WhatsApp for Windows</div></div></div>`;
+        <div class="pane"><div class="intro">WhatsApp for Windows</div></div></div></div>`;
     root.querySelector("[role=list]").addEventListener("click", (e) => { const row = e.target.closest("[role=listitem]"); if (row) open(Chat.get(row.dataset.id)); });
     draw();
 }
