@@ -27,14 +27,14 @@ jobs:
       - name: Version
         id: version
         env:
-          GITVERSION: 7.0.2
-          GITVERSION_SHA256: 5daa10b4c58f18f26d85e3c35435b926f180f60feb910d4cf59993231135044b
+          GITVERSION: 6.8.2
+          GITVERSION_SHA256: 4b9c361952a7bd8230e3dfeb68189ac99fc3059b561b186d8c1fce22a2287dc2
           PR: ${{ github.event.pull_request.number }}
         run: |
           curl -fsSL -o /tmp/gitversion.tar.gz "https://github.com/GitTools/GitVersion/releases/download/$GITVERSION/gitversion-linux-x64-$GITVERSION.tar.gz"
           echo "$GITVERSION_SHA256  /tmp/gitversion.tar.gz" | sha256sum --check
           mkdir /tmp/gitversion && tar -xzf /tmp/gitversion.tar.gz -C /tmp/gitversion
-          version="$(/tmp/gitversion/gitversion --show-variable MajorMinorPatch)"
+          version="$(/tmp/gitversion/gitversion /showvariable MajorMinorPatch)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [ -z "$PR" ] || version="$version-pr.$PR.$GITHUB_RUN_NUMBER"
           echo "version=$version" | tee -a "$GITHUB_OUTPUT"
