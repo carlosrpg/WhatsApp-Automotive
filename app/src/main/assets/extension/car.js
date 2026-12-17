@@ -97,10 +97,10 @@
         if (msg.id.fromMe || !isPerson(id) || !SPOKEN.has(msg.type) || (msg.t || 0) < openedAt - FRESH_S) return;
         const chat = store().Chat.get(msg.id.remote);
         if (chat && (silenced(msg, chat) || locked(chat))) return;
-        const out = messageOf(msg);
-        out.event = "message";
-        out.avatar = chat ? await pictureOf(chat) : null;
-        post(out);
+        post({ event: "message", ...messageOf(msg) });
+        // Never waited for: the message is what matters, and the picture may take long or never come.
+        const picture = chat && await pictureOf(chat);
+        if (picture) post({ event: "picture", chat: id, picture });
     }
 
     let hooked = false;

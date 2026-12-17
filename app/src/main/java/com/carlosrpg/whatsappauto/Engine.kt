@@ -3,6 +3,9 @@ package com.carlosrpg.whatsappauto
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
+import androidx.annotation.OptIn
+import org.mozilla.geckoview.ExperimentalGeckoViewApi
+import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.WebExtension
@@ -24,6 +27,7 @@ object Engine {
     /** WhatsApp's own web notifications: what is left to go by when its page could not be listened to. */
     var onWebNotification: (title: String, text: String) -> Unit = { _, _ -> }
 
+    @OptIn(ExperimentalGeckoViewApi::class) // the one way to set a preference
     fun runtime(context: Context): GeckoRuntime = runtime ?: GeckoRuntime.create(
         context.applicationContext,
         GeckoRuntimeSettings.Builder()
@@ -36,6 +40,10 @@ object Engine {
             .build(),
     ).also { created ->
         runtime = created
+        // On Android, Gecko freezes a page nobody looks at: its timers stop. This page works for the service with the
+        // screen closed: WhatsApp keeps its connection by timers, and so do we.
+        GeckoPreferenceController.setGeckoPref("dom.suspend_inactive.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
+            .accept({ }, { Log.e(TAG, "the page will stop while the app is closed", it) })
         // Once more: what the builder is given does not reach the pages, which then stay white at night.
         created.settings.preferredColorScheme = GeckoRuntimeSettings.COLOR_SCHEME_DARK
         created.webNotificationDelegate = object : WebNotificationDelegate {

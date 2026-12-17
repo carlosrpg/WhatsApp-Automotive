@@ -146,11 +146,18 @@ class WaSession(private val context: Context, val account: String, private val o
         gecko.open(Engine.runtime(context))
         // It works for the service with no screen attached: not the first process to be killed for memory.
         gecko.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+        watched(context.app.hub.let { it.visible && it.showing === this })
         Engine.withExtension(context) { ext ->
             if (closed) return@withExtension
             gecko.webExtensionController.setMessageDelegate(ext, messages, "car")
             load()
         }
+    }
+
+    /** Whether someone is looking at this page. WhatsApp must not think so otherwise: the phone would fall silent. */
+    fun watched(yes: Boolean) {
+        gecko.setActive(yes)
+        gecko.setFocused(yes)
     }
 
     private fun load() {

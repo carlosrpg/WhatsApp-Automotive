@@ -59,6 +59,19 @@ test("announces what a person wrote, and nothing else", async () => {
     assert.deepEqual(got.map((m) => [m.name, m.sender, m.text, m.group]), [["Ana Souza", "Ana Souza", "oi", false], ["Família", "João Pereira", "jantar?", true], ["João Pereira", "João Pereira", "olha", false]]);
 });
 
+test("announces at once, however long the picture takes", async () => {
+    const p = page();
+    await p.ask("hello");
+    let arrive;
+    p.fake.modules.WAWebContactProfilePicThumbBridge.requestProfilePicFromServer = () => new Promise((done) => { arrive = done; });
+    p.fake.receive("ana", "oi");
+    await Promise.resolve();
+    assert.equal(p.out.filter((m) => m.event === "message").length, 1); // not one timer later
+    arrive({ eurl: "https://pps.whatsapp.net/x" });
+    await Promise.resolve(); await new Promise((f) => setImmediate(f));
+    assert.equal(p.out.find((m) => m.event === "picture").chat, "5511911111111@c.us");
+});
+
 test("a muted group stays silent, with WhatsApp's rules or without them, unless they say otherwise", async () => {
     for (const without of [[], ["WAWebNotificationHelpers"]]) {
         const p = page({ without });
