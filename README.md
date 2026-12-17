@@ -28,7 +28,8 @@ apps is at the account owner's risk.
 
 ## Install on the car
 
-1. Copy both APKs to a USB stick: this app, and a QuickSettings that has message cards (both signed with the same key).
+1. Copy both APKs to a USB stick: this app, from its [latest release](../../releases/latest), and
+   [QuickSettings](https://github.com/carlosrpg/QuickSettings/releases/latest) 0.1.40 or newer (signed with the same key).
 2. Install them with a file manager. No adb command is needed for this app.
 3. Connect your phone to the car by Bluetooth, open WhatsApp Automotive and follow the screen.
 
@@ -53,6 +54,13 @@ Apps signed with the same key can use the provider `com.carlosrpg.whatsappauto.a
 scripts and reaches its internal modules (`require("WAWebCollections")`, ...), which are not a public API: an update can
 rename them. The app then says so on the chat screen, *People* lists the missing ones, and WhatsApp's own web
 notifications are used meanwhile. `Hub.kt` holds the one lock everything passes.
+
+## Contributing and releases
+
+`main` takes changes only through a pull request whose `test` check passes. GitVersion numbers each merge from the last
+tag: the next patch, or `+semver: minor` / `+semver: major` in the commit message. CI then makes the release. Until a
+Maven mirror is configured for it (repository variable `MIRROR_URL`), CI cannot build the APK: it leaves the release as
+a draft, and `tools/release.sh` on the development PC builds that commit, attaches the signed APK and publishes it.
 
 ## Build
 

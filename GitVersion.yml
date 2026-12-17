@@ -1,0 +1,5 @@
+# The version comes from the last vX.Y.Z tag: each merge to main is the next patch. "+semver: minor" or "+semver: major"
+# in a commit message (or the pull request's title, when squashed) bumps that part instead.
+workflow: GitHubFlow/v1
+tag-prefix: 'v'
+next-version: 0.2.0
