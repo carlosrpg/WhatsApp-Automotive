@@ -164,10 +164,9 @@ html[data-car]:not([data-car="off"]) header button {
     min-width: 56px !important;
     min-height: 56px !important;
 }
-html[data-car]:not([data-car="off"]) [data-testid="wa-web-main-screen"] > div > header button svg,
+/* Icons sit in boxes of a fixed size: scaled about their middle, they stay centred. */
 html[data-car]:not([data-car="off"]) header button svg {
-    width: 32px !important;
-    height: 32px !important;
+    transform: scale(1.33);
 }
 /* The compose row's buttons sit in boxes of a fixed size: drawn larger, they stay in line. */
 html[data-car]:not([data-car="off"]) #main footer button {
@@ -191,8 +190,7 @@ html[data-car]:not([data-car="off"]) [role="menuitem"] span {
     font-size: 20px !important;
 }
 html[data-car]:not([data-car="off"]) [role="menuitem"] svg {
-    width: 30px !important;
-    height: 30px !important;
+    transform: scale(1.25);
 }
 html[data-car]:not([data-car="off"]) [role="dialog"] button {
     min-height: 60px !important;
