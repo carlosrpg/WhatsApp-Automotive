@@ -1,0 +1,77 @@
+# WhatsApp Automotive
+
+WhatsApp Web for the head unit of a Jaecoo 7 (Android Automotive 11), laid out for driving. Each account is locked to
+one person's phone: it opens, and announces messages, only while that phone is connected to the car by Bluetooth.
+English and Brazilian Portuguese.
+
+Unofficial and for personal use: not made or endorsed by WhatsApp or Meta. It shows WhatsApp's own web client in a
+bundled browser engine (GeckoView, because the car's WebView is too old). Sending through anything but WhatsApp's own
+apps is at the account owner's risk.
+
+## What it does
+
+- **Setup.** Before WhatsApp opens, the person picks their phone among the ones connected right now and gives a name.
+  The tie cannot be changed later: another phone means removing the account and linking again. Then they scan
+  WhatsApp's code (or use WhatsApp's "log in with phone number").
+- **Lock.** When the phone leaves, the chat screen and the notifications are gone at once, and the page is closed a
+  minute later. Several people can have an account; each has browser storage of its own.
+- **Car layout.** Everything 1.6 times its desktop size, dark, one pane at a time, with a bar at the bottom: back,
+  speak, send. *People › Car layout* turns it off, should a WhatsApp update break it.
+- **Always on.** A service runs from boot. Messages to a connected account become Android message notifications
+  (conversation style, reply, mark as read). Muted, archived and locked chats, channels and status updates stay silent.
+- **Staying signed in.** An account not seen for 12 hours is opened silently for a minute, so WhatsApp does not drop the
+  linked device. Nothing of it is announced. Open pages are checked every 10 minutes and reloaded if they hang.
+- **QuickSettings** shows the notifications as a card over any app and takes spoken replies; its assistant can list,
+  read and send messages. The car's own screen does not show notifications.
+
+## Install on the car
+
+1. Copy both APKs to a USB stick: this app, and a QuickSettings that has message cards (both signed with the same key).
+2. Install them with a file manager. No adb command is needed for this app.
+3. Connect your phone to the car by Bluetooth, open WhatsApp Automotive and follow the screen.
+
+## For assistants and other apps
+
+| To | Send |
+|---|---|
+| Write to someone | `com.carlosrpg.whatsappauto.action.SEND`, extras `to` (name or number) and `text` |
+| Answer whoever wrote last | `com.carlosrpg.whatsappauto.action.REPLY`, extra `text` (and `to` for someone else) |
+| Open a conversation | `com.carlosrpg.whatsappauto.action.OPEN_CHAT`, extra `to` |
+| The usual links | `https://wa.me/<number>?text=`, `https://api.whatsapp.com/send`, `whatsapp://send`, `smsto:`, shared text |
+
+SEND and REPLY always show the person and the text and wait for a tap on **Send**, since any app can start them. With
+no `text` they take it by voice; with a name that fits several people they ask which. `RESULT_OK` means it was sent.
+
+Apps signed with the same key can use the provider `com.carlosrpg.whatsappauto.assistant` without a screen
+(`AssistantProvider.kt` lists its methods).
+
+## How it works
+
+`assets/extension/` is a built-in browser extension. `car.css` is the layout. `car.js` runs among WhatsApp's own
+scripts and reaches its internal modules (`require("WAWebCollections")`, ...), which are not a public API: an update can
+rename them. The app then says so on the chat screen, *People* lists the missing ones, and WhatsApp's own web
+notifications are used meanwhile. `Hub.kt` holds the one lock everything passes.
+
+## Build
+
+JDK 21 and the Android SDK (`sdk.dir` in `local.properties`). Dependencies come from a private Maven mirror: see `settings.gradle.kts`;
+without it only `--offline` builds run, from the Gradle cache.
+
+```bash
+./gradlew --offline :app:testDebugUnitTest :app:lintDebug :app:assembleRelease    # the car (arm64), signed
+./gradlew --offline :app:assembleDebug -PabiFilters=x86_64                        # the emulator, real site
+node --test tools/car.test.mjs                                                    # the page script
+```
+
+Without an account, against a stand-in page:
+
+```bash
+./gradlew --offline :app:assembleDebug -PabiFilters=x86_64 -PwaUrl=http://localhost:8099/
+node tools/fake-whatsapp/serve.mjs
+adb reverse tcp:8099 tcp:8099
+adb shell am broadcast --user 10 -n com.carlosrpg.whatsappauto/.DebugReceiver --es devices AA:BB:CC:DD:EE:01=Ana
+curl -d "fake.receive('ana','oi')" localhost:8099/run
+```
+
+`tools/page-eval.mjs` runs an expression in the page of a debug build. Signing reads `RELEASE_STORE_FILE`,
+`RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`; use QuickSettings' key.
