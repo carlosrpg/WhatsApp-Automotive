@@ -27,6 +27,21 @@ class Hub(private val app: App) {
     /** What is on screen, as account to chat, the chat empty for the list. What shows there needs no notification. */
     var onScreen: Pair<String, String>? = null
 
+    /** The app's screen is open. Told by the activity itself: its drawing code, which sets [onScreen], stops with the screen. */
+    var visible = false
+        set(value) {
+            field = value
+            showing?.watched(value)
+        }
+
+    /** The page on the app's screen, or the last one that was. */
+    var showing: WaSession? = null
+        set(value) {
+            if (field !== value) field?.watched(false)
+            field = value
+            value?.watched(visible)
+        }
+
     /** The account whose sign-in is being refreshed with its phone away. */
     private var refreshing: String? = null
     private val closing = HashMap<String, Job>()
@@ -146,10 +161,11 @@ class Hub(private val app: App) {
             }
             "message" -> {
                 val message = Incoming.of(account.id, msg)
-                val seen = onScreen?.let { (id, chat) -> id == account.id && (chat.isEmpty() || chat == message.chat) } == true
+                val seen = visible && onScreen?.let { (id, chat) -> id == account.id && (chat.isEmpty() || chat == message.chat) } == true
                 if (isUnlocked(account) && !seen) app.notifier.show(message)
             }
             "me" -> app.faces.update(account.id, msg.optString("picture"))
+            "picture" -> if (isUnlocked(account)) app.notifier.picture(account.id, msg.optString("chat"), msg.optString("picture"))
             "read" -> app.notifier.clear(account.id, msg.optString("chat"))
         }
     }
@@ -158,7 +174,7 @@ class Hub(private val app: App) {
     private fun webNotification(title: String, text: String) {
         val session = sessions.value.values.singleOrNull()?.takeIf { it.state.value == PageState.LIMITED } ?: return
         val account = unlocked().firstOrNull { it.id == session.account } ?: return
-        app.notifier.show(Incoming(account.id, chat = "", name = title, sender = title, group = false, type = "chat", text = text, time = System.currentTimeMillis(), avatar = null))
+        app.notifier.show(Incoming(account.id, chat = "", name = title, sender = title, group = false, type = "chat", text = text, time = System.currentTimeMillis()))
     }
 
     // --- what the rest of the app, and other apps, may ask -------------------------------------------------------

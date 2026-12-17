@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -96,11 +97,13 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         app.bluetooth.refresh()
         onShow = true
+        app.hub.visible = true
     }
 
     override fun onStop() {
         super.onStop()
         onShow = false
+        app.hub.visible = false
     }
 
     /** A notification's conversation, or a person named by another app. Only ever opens what is unlocked. */
@@ -249,7 +252,10 @@ class MainActivity : ComponentActivity() {
         val state by session.state.collectAsState()
         val view by session.view.collectAsState()
         BackHandler { if (view.inChat || view.panel) session.post("back") else moveTaskToBack(true) }
-        LaunchedEffect(view, onShow) { app.hub.onScreen = if (onShow) account.id to view.chat else null }
+        DisposableEffect(account.id, view) {
+            app.hub.onScreen = account.id to view.chat
+            onDispose { app.hub.onScreen = null }
+        }
         Column(Modifier.fillMaxSize()) {
             if (state == PageState.LOGIN) LinkHelp(account)
             if (state == PageState.LIMITED) LimitedNotice()
@@ -258,8 +264,8 @@ class MainActivity : ComponentActivity() {
                 if (onShow) AndroidView(
                     factory = { GeckoView(it) },
                     modifier = Modifier.fillMaxSize(),
-                    update = { if (it.session !== session.gecko) { it.releaseSession(); it.setSession(session.gecko); session.gecko.setActive(true) } },
-                    onRelease = { it.releaseSession()?.setActive(false); app.hub.onScreen = null },
+                    update = { if (it.session !== session.gecko) { it.releaseSession(); it.setSession(session.gecko) }; app.hub.showing = session },
+                    onRelease = { it.releaseSession(); app.hub.showing = null },
                 )
                 if (state == PageState.LOADING || state == PageState.OFFLINE) Column(
                     Modifier.fillMaxSize().background(Ui.Background), Arrangement.spacedBy(24.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,

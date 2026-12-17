@@ -20,14 +20,14 @@ import org.json.JSONObject
 /** One message received. [chat] is WhatsApp's id of the conversation, empty when only its title is known. */
 data class Incoming(
     val account: String, val chat: String, val name: String, val sender: String, val group: Boolean,
-    val type: String, val text: String, val time: Long, val avatar: String?,
+    val type: String, val text: String, val time: Long,
 ) {
     val key get() = chat.ifEmpty { name }
 
     companion object {
         fun of(account: String, m: JSONObject) = Incoming(
             account, m.optString("chat"), m.optString("name"), m.optString("sender"), m.optBoolean("group"), m.optString("type"),
-            m.optString("text"), m.optLong("time") * 1000, if (m.isNull("avatar")) null else m.optString("avatar").ifEmpty { null },
+            m.optString("text"), m.optLong("time") * 1000,
         )
     }
 }
@@ -41,7 +41,7 @@ class Notifier(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
     /** The unread messages shown, by account and conversation. */
     private val shown = LinkedHashMap<Pair<String, String>, List<Incoming>>()
-    private val pictures = HashMap<String, Bitmap>()
+    private val pictures = HashMap<Pair<String, String>, Bitmap>()
 
     init {
         manager.createNotificationChannel(NotificationChannel(MESSAGES, context.getString(R.string.channel_messages), NotificationManager.IMPORTANCE_DEFAULT))
@@ -60,10 +60,13 @@ class Notifier(private val context: Context) {
         val key = message.account to message.key
         shown[key] = (shown[key].orEmpty() + message).takeLast(MAX_LINES)
         post(key, alert = true)
-        val url = message.avatar ?: return
-        if (url in pictures) return
+    }
+
+    /** The conversation's profile picture, at [url]: it comes after the message, which does not wait for it. */
+    fun picture(account: String, chat: String, url: String) {
+        val key = account to chat
         context.app.scope.launch {
-            pictures[url] = withContext(Dispatchers.IO) { runCatching { Faces.download(url) }.getOrNull() } ?: return@launch
+            pictures[key] = withContext(Dispatchers.IO) { runCatching { Faces.download(url) }.getOrNull() } ?: return@launch
             // Still unread, and not locked meanwhile.
             if (key in shown) post(key, alert = false)
         }
@@ -82,7 +85,7 @@ class Notifier(private val context: Context) {
     private fun post(key: Pair<String, String>, alert: Boolean) {
         val lines = shown.getValue(key)
         val last = lines.last()
-        val picture = last.avatar?.let(pictures::get)
+        val picture = pictures[key]
         val style = Notification.MessagingStyle(Person.Builder().setName(context.getString(R.string.me)).build())
         if (last.group) style.setConversationTitle(last.name).isGroupConversation = true
         lines.forEach { line ->
