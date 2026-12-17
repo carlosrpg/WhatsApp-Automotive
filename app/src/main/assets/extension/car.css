@@ -68,6 +68,57 @@ html[data-car]:not([data-car="off"]) #side input[type="text"] {
     font-size: 19px !important;
 }
 
+/* --- buttons and options --------------------------------------------------------------------------------------- */
+
+/* The icon rail: wider, its icons the size of a fingertip. The left panel stands beside it. */
+html[data-car="narrow"] [data-testid="wa-web-main-screen"] > div > header {
+    flex: 0 0 84px !important;
+    width: 84px !important;
+    max-width: none !important;
+}
+html[data-car="narrow"] [data-testid="drawer-left"] {
+    margin-inline-start: 84px !important;
+}
+html[data-car]:not([data-car="off"]) [data-testid="wa-web-main-screen"] > div > header button,
+html[data-car]:not([data-car="off"]) header button {
+    min-width: 56px !important;
+    min-height: 56px !important;
+}
+html[data-car]:not([data-car="off"]) [data-testid="wa-web-main-screen"] > div > header button svg,
+html[data-car]:not([data-car="off"]) header button svg {
+    width: 32px !important;
+    height: 32px !important;
+}
+/* The compose row's buttons sit in boxes of a fixed size: drawn larger, they stay in line. */
+html[data-car]:not([data-car="off"]) #main footer button {
+    transform: scale(1.25);
+}
+/* The filters over the list: All, Unread, Groups. */
+html[data-car]:not([data-car="off"]) #side [role="tablist"] button,
+html[data-car]:not([data-car="off"]) #side [role="tab"] {
+    min-height: 48px !important;
+    padding-inline: 20px !important;
+    font-size: 18px !important;
+}
+/* Menus and the choices in dialogs. */
+html[data-car]:not([data-car="off"]) [role="menu"] [role="menuitem"],
+html[data-car]:not([data-car="off"]) [role="menuitem"],
+html[data-car]:not([data-car="off"]) [role="application"] li[role="button"] {
+    min-height: 64px !important;
+    font-size: 20px !important;
+}
+html[data-car]:not([data-car="off"]) [role="menuitem"] span {
+    font-size: 20px !important;
+}
+html[data-car]:not([data-car="off"]) [role="menuitem"] svg {
+    width: 30px !important;
+    height: 30px !important;
+}
+html[data-car]:not([data-car="off"]) [role="dialog"] button {
+    min-height: 60px !important;
+    font-size: 19px !important;
+}
+
 /* --- the conversation ---------------------------------------------------------------------------------------- */
 
 html[data-car]:not([data-car="off"]) #main .copyable-text,
@@ -82,18 +133,6 @@ html[data-car]:not([data-car="off"]) #main header span[dir="auto"] {
 html[data-car]:not([data-car="off"]) #main footer [contenteditable="true"] {
     font-size: 20px !important;
     line-height: 1.4 !important;
-}
-
-/* --- menus and dialogs --------------------------------------------------------------------------------------- */
-
-html[data-car]:not([data-car="off"]) [role="menu"] [role="menuitem"],
-html[data-car]:not([data-car="off"]) [role="application"] li[role="button"] {
-    min-height: 56px !important;
-    font-size: 18px !important;
-}
-html[data-car]:not([data-car="off"]) [role="dialog"] button {
-    min-height: 56px !important;
-    font-size: 18px !important;
 }
 
 /* Nothing slides or fades in the driver's eye. */

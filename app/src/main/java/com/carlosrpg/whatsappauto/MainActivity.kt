@@ -9,8 +9,10 @@ import android.provider.Settings
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +29,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -76,6 +81,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The window is laid out here, bars and keyboard included: only then is the app told that the keyboard is up.
+        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         if (savedInstanceState == null) handle(intent)
         setContent { Box(Modifier.fillMaxSize().background(Ui.Background).systemBarsPadding().imePadding()) { Screen() } }
     }
@@ -235,12 +242,13 @@ class MainActivity : ComponentActivity() {
 
     // --- WhatsApp ------------------------------------------------------------------------------------------------
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun ChatPage(account: Account, session: WaSession) {
         val state by session.state.collectAsState()
         val view by session.view.collectAsState()
         BackHandler { if (view.inChat || view.panel) session.post("back") else moveTaskToBack(true) }
-        LaunchedEffect(view, onShow) { app.hub.onScreen = if (onShow && view.inChat) account.id to view.chat else null }
+        LaunchedEffect(view, onShow) { app.hub.onScreen = if (onShow) account.id to view.chat else null }
         Column(Modifier.fillMaxSize()) {
             if (state == PageState.LOGIN) LinkHelp(account)
             if (state == PageState.LIMITED) LimitedNotice()
@@ -259,7 +267,8 @@ class MainActivity : ComponentActivity() {
                     Label(stringResource(if (state == PageState.OFFLINE) R.string.offline else R.string.opening), 24.sp, Ui.Soft)
                 }
             }
-            Dock(account, session, state, view)
+            // While typing, the keyboard takes the bar's place: the conversation gets that room. Its state is kept.
+            Box(if (WindowInsets.isImeVisible) Modifier.height(0.dp) else Modifier) { Dock(account, session, state, view) }
         }
     }
 

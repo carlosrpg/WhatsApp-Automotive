@@ -24,7 +24,7 @@ class Hub(private val app: App) {
     private val _sessions = MutableStateFlow<Map<String, WaSession>>(emptyMap())
     val sessions: StateFlow<Map<String, WaSession>> = _sessions.asStateFlow()
 
-    /** The conversation on screen, as account to chat: its messages need no notification. */
+    /** What is on screen, as account to chat, the chat empty for the list. What shows there needs no notification. */
     var onScreen: Pair<String, String>? = null
 
     /** The account whose sign-in is being refreshed with its phone away. */
@@ -145,7 +145,8 @@ class Hub(private val app: App) {
             }
             "message" -> {
                 val message = Incoming.of(account.id, msg)
-                if (isUnlocked(account) && onScreen != account.id to message.chat) app.notifier.show(message)
+                val seen = onScreen?.let { (id, chat) -> id == account.id && (chat.isEmpty() || chat == message.chat) } == true
+                if (isUnlocked(account) && !seen) app.notifier.show(message)
             }
             "read" -> app.notifier.clear(account.id, msg.optString("chat"))
         }
