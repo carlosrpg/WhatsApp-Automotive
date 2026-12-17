@@ -31,6 +31,7 @@ html[data-car="narrow"] div:has(> #main):not(:has(#side)) {
     max-width: none !important;
 }
 html[data-car="narrow"][data-car-view="list"] div:has(> #side):not(:has(#main)) ~ div:not([data-testid^="drawer"]):not([id]),
+html[data-car="narrow"][data-car-view="list"] div:has(> [data-testid="intro-panel"]),
 html[data-car="narrow"][data-car-view="list"] #main,
 html[data-car="narrow"][data-car-view="chat"] div:has(> #side):not(:has(#main)),
 html[data-car="narrow"][data-car-view="chat"] [data-testid="wa-web-main-screen"] > div > header {
@@ -78,6 +79,9 @@ html[data-car="narrow"] [data-testid="wa-web-main-screen"] > div > header {
 }
 html[data-car="narrow"] [data-testid="drawer-left"] {
     margin-inline-start: 84px !important;
+}
+html[data-car="narrow"][data-car-view="chat"] [data-testid="drawer-left"] {
+    margin-inline-start: 0 !important; /* the rail is away */
 }
 html[data-car]:not([data-car="off"]) [data-testid="wa-web-main-screen"] > div > header button,
 html[data-car]:not([data-car="off"]) header button {

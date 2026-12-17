@@ -6,7 +6,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
@@ -36,6 +38,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -139,9 +143,10 @@ fun Tile(title: String, subtitle: String? = null, selected: Boolean = false, onC
 
 private val FACES = listOf(Color(0xFF2BC88A), Color(0xFF4DA3FF), Color(0xFFFF7A2E), Color(0xFFB07CFF), Color(0xFFF2B84B), Color(0xFFFF6F91))
 
-/** A person's initial on their own colour. */
+/** A person's [picture], or without one their initial on their own colour. */
 @Composable
-fun Face(name: String, size: Dp = 56.dp) {
+fun Face(name: String, size: Dp = 56.dp, picture: Bitmap? = null) {
+    if (picture != null) return Image(picture.asImageBitmap(), null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
     val color = FACES[(name.hashCode() and Int.MAX_VALUE) % FACES.size]
     Box(Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.55f)))), Alignment.Center) {
         Label(name.trim().take(1).uppercase(), (size.value * 0.42f).sp, Color.White, FontWeight.Bold)

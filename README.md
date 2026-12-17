@@ -15,7 +15,7 @@ apps is at the account owner's risk.
   WhatsApp's code (or use WhatsApp's "log in with phone number").
 - **Lock.** When the phone leaves, the chat screen and the notifications are gone at once, and the page is closed a
   minute later. Several people can have an account; each has browser storage of its own.
-- **Car layout.** Everything 1.6 times its desktop size, dark, one pane at a time, with a bar at the bottom: back,
+- **Car layout.** Everything 1.6 times its desktop size, dark, one pane at a time, with a bar at the bottom of a conversation: back,
   speak, send. *People › Car layout* turns it off, should a WhatsApp update break it.
 - **Always on.** A service runs from boot, with the screen closed too, and Android restarts it if it is killed. What
   arrived up to 15 minutes before it was back is still announced; older messages only show as unread. Messages to a connected account become Android message notifications

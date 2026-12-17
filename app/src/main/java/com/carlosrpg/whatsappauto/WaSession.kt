@@ -6,7 +6,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
+import android.view.inputmethod.CursorAnchorInfo
+import android.view.inputmethod.ExtractedText
+import android.view.inputmethod.ExtractedTextRequest
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +23,7 @@ import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
+import org.mozilla.geckoview.GeckoSession.TextInputDelegate
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebRequestError
@@ -61,7 +66,38 @@ class WaSession(private val context: Context, val account: String, private val o
     private val pending = HashMap<Int, CancellableContinuation<JSONObject?>>()
     private val reload = Runnable { if (!closed) load() }
 
+    /** When a text box on the page was last touched; see [QuietKeyboard]. */
+    private var boxTouched = 0L
+    private var keyboardAsked = 0L
+
+    /**
+     * The keyboard comes up for a touch on a text box only, never because WhatsApp put its cursor in one, which it does
+     * with every chat it opens. Everything else is Gecko's own handling.
+     */
+    private inner class QuietKeyboard(private val own: TextInputDelegate) : TextInputDelegate {
+        override fun showSoftInput(session: GeckoSession) {
+            keyboardAsked = SystemClock.uptimeMillis()
+            showIfTouched()
+        }
+        /** The page's word of the touch and Gecko's request come by different ways, in either order. */
+        fun showIfTouched() {
+            val since = SystemClock.uptimeMillis() - BOX_TOUCH_MS
+            if (boxTouched < since || keyboardAsked < since) return
+            keyboardAsked = 0
+            own.showSoftInput(gecko)
+        }
+        override fun hideSoftInput(session: GeckoSession) = own.hideSoftInput(session)
+        override fun restartInput(session: GeckoSession, reason: Int) = own.restartInput(session, reason)
+        override fun updateSelection(session: GeckoSession, start: Int, end: Int, compositionStart: Int, compositionEnd: Int) =
+            own.updateSelection(session, start, end, compositionStart, compositionEnd)
+        override fun updateExtractedText(session: GeckoSession, request: ExtractedTextRequest, text: ExtractedText) = own.updateExtractedText(session, request, text)
+        override fun updateCursorAnchorInfo(session: GeckoSession, info: CursorAnchorInfo) = own.updateCursorAnchorInfo(session, info)
+    }
+
+    private val keyboard = QuietKeyboard(gecko.textInput.delegate)
+
     init {
+        gecko.textInput.setDelegate(keyboard)
         gecko.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onCrash(session: GeckoSession) = revive("crashed")
             override fun onKill(session: GeckoSession) = revive("was killed")
@@ -172,6 +208,10 @@ class WaSession(private val context: Context, val account: String, private val o
                     else -> PageState.LOADING
                 }
             }
+            "box" -> {
+                boxTouched = SystemClock.uptimeMillis()
+                keyboard.showIfTouched()
+            }
             "view" -> _view.value = PageView(msg.optString("view") == "chat", msg.optBoolean("panel"), msg.optString("chat"), msg.optString("name"))
         }
         onEvent(this, msg)
@@ -208,6 +248,7 @@ class WaSession(private val context: Context, val account: String, private val o
 
     private companion object {
         const val TAG = "WaSession"
+        const val BOX_TOUCH_MS = 1_500L
         const val ANSWER_MS = 25_000L
         const val FIRST_RETRY_MS = 10_000L
         const val MAX_RETRY_MS = 5 * 60_000L

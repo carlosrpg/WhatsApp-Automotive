@@ -11,6 +11,7 @@ class App : Application() {
     lateinit var accounts: Accounts private set
     lateinit var bluetooth: Bluetooth private set
     lateinit var notifier: Notifier private set
+    lateinit var faces: Faces private set
     lateinit var hub: Hub private set
 
     override fun onCreate() {
@@ -20,6 +21,7 @@ class App : Application() {
         accounts = Accounts(this)
         bluetooth = Bluetooth(this)
         notifier = Notifier(this)
+        faces = Faces(this)
         hub = Hub(this)
         bluetooth.start()
         hub.start()

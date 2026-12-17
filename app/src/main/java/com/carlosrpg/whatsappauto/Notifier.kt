@@ -9,7 +9,6 @@ import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Bundle
@@ -17,8 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** One message received. [chat] is WhatsApp's id of the conversation, empty when only its title is known. */
 data class Incoming(
@@ -66,7 +63,7 @@ class Notifier(private val context: Context) {
         val url = message.avatar ?: return
         if (url in pictures) return
         context.app.scope.launch {
-            pictures[url] = withContext(Dispatchers.IO) { runCatching { download(url) }.getOrNull() } ?: return@launch
+            pictures[url] = withContext(Dispatchers.IO) { runCatching { Faces.download(url) }.getOrNull() } ?: return@launch
             // Still unread, and not locked meanwhile.
             if (key in shown) post(key, alert = false)
         }
@@ -125,21 +122,6 @@ class Notifier(private val context: Context) {
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
     }
 
-    /** A profile picture, from WhatsApp's own servers only; its address is signed, so no sign-in goes with it. */
-    private fun download(url: String): Bitmap? {
-        val u = URL(url)
-        if (u.protocol != "https" || !u.host.endsWith(".whatsapp.net")) return null
-        val c = u.openConnection() as HttpURLConnection
-        try {
-            c.connectTimeout = 5_000
-            c.readTimeout = 5_000
-            val full = c.inputStream.use(BitmapFactory::decodeStream) ?: return null
-            return Bitmap.createScaledBitmap(full, PICTURE_PX, PICTURE_PX, true)
-        } finally {
-            c.disconnect()
-        }
-    }
-
     companion object {
         const val MESSAGES = "messages"
         const val SERVICE = "service"
@@ -148,7 +130,6 @@ class Notifier(private val context: Context) {
         const val EXTRA_ACCOUNT = "com.carlosrpg.whatsappauto.ACCOUNT"
         private const val MESSAGE_ID = 2
         private const val MAX_LINES = 8
-        private const val PICTURE_PX = 192
 
         /** A message in words: a picture or a voice message is named, with its caption when it has one. */
         fun describe(context: Context, type: String, text: String): String {
