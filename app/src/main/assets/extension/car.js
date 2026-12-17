@@ -6,7 +6,7 @@
     "use strict";
 
     const NARROW_PX = 900; // below this the list and the conversation do not fit side by side
-    const FRESH_S = 120; // messages older than this when the page opened were already announced by the phone
+    const FRESH_S = 15 * 60; // what arrived this long before the page opened (the car was starting) is still announced; older is not
     const openedAt = Date.now() / 1000;
     const root = document.documentElement;
 
@@ -47,6 +47,19 @@
     /** A media message's body is its thumbnail: only its caption is text. */
     const textOf = (msg) => (msg.type === "chat" ? msg.body : msg.caption) || "";
 
+    /**
+     * Whether WhatsApp itself would keep quiet about [msg], by its own rules: the chat is muted (in a group, unless the
+     * message mentions or answers this person), "@all" is muted, the chat is archived, or the person switched group or
+     * message notifications off in WhatsApp Web's settings.
+     */
+    function silenced(msg, chat) {
+        const rules = mod("WAWebNotificationHelpers");
+        if (!rules) return muted(chat) || !!chat.archive;
+        if (rules.isMutedAndNotMentioned(msg) || rules.isMentionAllMutedForMsg(msg) || rules.isArchivedAndNotMentioned(msg)) return true;
+        const permission = mod("WAWebNotificationPermission");
+        return !!permission && permission.isNotificationPermissionGranted() && !rules.shouldEnableNotificationGranular(chat);
+    }
+
     /** Put behind WhatsApp's own chat lock: never announced, listed or read out. */
     const locked = (chat) => { try { return !!mod("WAWebChatGetters").getIsLocked(chat); } catch (e) { return false; } };
 
@@ -83,7 +96,7 @@
         const id = idOf(msg.id.remote);
         if (msg.id.fromMe || !isPerson(id) || !SPOKEN.has(msg.type) || (msg.t || 0) < openedAt - FRESH_S) return;
         const chat = store().Chat.get(msg.id.remote);
-        if (chat && (muted(chat) || chat.archive || locked(chat))) return;
+        if (chat && (silenced(msg, chat) || locked(chat))) return;
         const out = messageOf(msg);
         out.event = "message";
         out.avatar = chat ? await pictureOf(chat) : null;
@@ -168,13 +181,16 @@
     document.addEventListener("click", (e) => {
         if (e.target.closest && e.target.closest("#pane-side [role=listitem], #pane-side [role=row]") && document.getElementById("main")) setTimeout(() => setView("chat"), 80);
     }, true);
-    // Laid out at the screen's own width, should the page not ask for that itself.
+    // As wide as the screen, and as tall as what the keyboard leaves of it: by default the page keeps its full height
+    // and the keyboard covers the box being typed in.
     document.addEventListener("DOMContentLoaded", () => {
-        if (document.querySelector("meta[name=viewport]")) return;
-        const meta = document.createElement("meta");
-        meta.name = "viewport";
-        meta.content = "width=device-width, initial-scale=1";
-        document.head.appendChild(meta);
+        let meta = document.querySelector("meta[name=viewport]");
+        if (!meta) {
+            meta = document.createElement("meta");
+            meta.name = "viewport";
+            document.head.appendChild(meta);
+        }
+        meta.content = "width=device-width, initial-scale=1, interactive-widget=resizes-content";
     });
     // The page's own modules finish loading without changing the page.
     setInterval(() => tellState(false), 2000);

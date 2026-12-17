@@ -90,6 +90,12 @@ const modules = {
     WAWebContactProfilePicThumbBridge: { requestProfilePicFromServer: async () => null },
     WAWebUpdateUnreadChatAction: { sendSeen: async ({ chat }) => { chat.unreadCount = 0; chat.fire("change:unreadCount", chat); Chat.fire("change:unreadCount", chat); draw(); } },
     WAWebCmd: { Cmd: { openChatBottom: async ({ chat }) => open(chat), closeActiveChat: () => open(null) } },
+    WAWebNotificationHelpers: {
+        isMutedAndNotMentioned: (m) => Chat.get(m.id.remote).mute.expiration !== 0 && !m.mentionsMe,
+        isMentionAllMutedForMsg: () => false, isArchivedAndNotMentioned: (m) => Chat.get(m.id.remote).archive && !m.mentionsMe,
+        shouldEnableNotificationGranular: () => true,
+    },
+    WAWebNotificationPermission: { isNotificationPermissionGranted: () => true },
     WAWebChatGetters: { getIsLocked: (c) => !!c.locked },
     WAWebSendTextMsgChatAction: { sendTextMsgToChat: async (c, text) => { sent.push({ to: c.id._serialized, text }); message(c, text, { mine: true }); } },
 };

@@ -59,6 +59,22 @@ test("announces what a person wrote, and nothing else", async () => {
     assert.deepEqual(got.map((m) => [m.name, m.sender, m.text, m.group]), [["Ana Souza", "Ana Souza", "oi", false], ["Família", "João Pereira", "jantar?", true], ["João Pereira", "João Pereira", "olha", false]]);
 });
 
+test("a muted group stays silent, with WhatsApp's rules or without them, unless they say otherwise", async () => {
+    for (const without of [[], ["WAWebNotificationHelpers"]]) {
+        const p = page({ without });
+        await p.ask("hello");
+        p.fake.receive("work", "chatter");
+        p.fake.chats.family.archive = true;
+        p.fake.receive("family", "archived");
+        await p.settle();
+        assert.equal(p.out.filter((m) => m.event === "message").length, 0);
+        // WhatsApp lets a mention through a muted group.
+        p.fake.receive("work", "@you", { mentionsMe: true });
+        await p.settle();
+        assert.equal(p.out.filter((m) => m.event === "message").length, without.length ? 0 : 1);
+    }
+});
+
 test("announces an encrypted message once it can be read", async () => {
     const p = page();
     await p.ask("hello");
