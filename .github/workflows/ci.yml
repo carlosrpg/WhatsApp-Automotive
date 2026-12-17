@@ -34,7 +34,7 @@ jobs:
           curl -fsSL -o /tmp/gitversion.tar.gz "https://github.com/GitTools/GitVersion/releases/download/$GITVERSION/gitversion-linux-x64-$GITVERSION.tar.gz"
           echo "$GITVERSION_SHA256  /tmp/gitversion.tar.gz" | sha256sum --check
           mkdir /tmp/gitversion && tar -xzf /tmp/gitversion.tar.gz -C /tmp/gitversion
-          version="$(/tmp/gitversion/gitversion /showvariable MajorMinorPatch)"
+          version="$(/tmp/gitversion/gitversion --show-variable MajorMinorPatch)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [ -z "$PR" ] || version="$version-pr.$PR.$GITHUB_RUN_NUMBER"
           echo "version=$version" | tee -a "$GITHUB_OUTPUT"
