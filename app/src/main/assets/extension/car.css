@@ -59,10 +59,86 @@ html[data-car="narrow"] [data-testid="drawer-right"]:has(> * > *) {
 
 /* --- the chat list ------------------------------------------------------------------------------------------- */
 
-/* Row heights are set by the page's own list code, so only what is in a row grows. */
-html[data-car]:not([data-car="off"]) #pane-side span[title] {
-    font-size: 19px !important;
+/* Rows twice WhatsApp's height. Its list code places them by fixed heights, so the list as a whole is drawn at twice
+   the size, where its sums still hold, and what is in each row is brought back to normal size and laid out anew. */
+html[data-car]:not([data-car="off"]) #pane-side {
+    zoom: 2;
+}
+html[data-car]:not([data-car="off"]) #pane-side > *:not(:has([role="grid"])),
+html[data-car]:not([data-car="off"]) #pane-side [role="row"] > * {
+    zoom: 0.5;
+}
+html[data-car]:not([data-car="off"]) #pane-side [role="row"] > [role="gridcell"],
+html[data-car]:not([data-car="off"]) #pane-side [role="row"] > [role="gridcell"] > div,
+html[data-car]:not([data-car="off"]) #pane-side [role="row"] > [role="gridcell"] > div > div {
+    height: 100% !important;
+}
+/* The picture: 100 px, in a column of its own. */
+html[data-car]:not([data-car="off"]) #pane-side [role="row"] > [role="gridcell"] > div > div > div:first-child {
+    flex: 0 0 128px !important;
+    width: 128px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+html[data-car]:not([data-car="off"]) #pane-side [role="row"] > [role="gridcell"] > div > div > div:first-child > div {
+    zoom: 2;
+    width: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    height: auto !important;
+}
+/* Name and time; under them up to two lines of the last message, and the badges. */
+html[data-car]:not([data-car="off"]) #pane-side [role="row"] > [role="gridcell"] > div > div > div:last-child {
+    justify-content: center !important;
+    gap: 8px !important;
+}
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="cell-frame-title"],
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="cell-frame-title"] span[title] {
+    height: auto !important;
+    font-size: 27px !important;
+    line-height: 36px !important;
     font-weight: 600 !important;
+}
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="cell-frame-label"] span[title] {
+    font-size: 19px !important;
+    line-height: 26px !important;
+    font-weight: 400 !important;
+}
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="chat-list-timestamp"] {
+    zoom: 1.5;
+}
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="cell-frame-secondary"] {
+    height: auto !important;
+    align-items: flex-start !important;
+}
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="last-msg-status"],
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="last-msg-status"] span {
+    font-size: 21px !important;
+    font-weight: 400 !important;
+    line-height: 29px !important;
+}
+/* Sender, marks and text run on as one paragraph. */
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="last-msg-status"] {
+    display: -webkit-box !important;
+    -webkit-box-orient: vertical !important;
+    -webkit-line-clamp: 2 !important;
+    white-space: normal !important;
+    overflow: hidden !important;
+}
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="last-msg-status"] div,
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="last-msg-status"] span {
+    display: inline !important;
+    white-space: normal !important;
+    overflow: visible !important;
+}
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="last-msg-status"] svg {
+    display: inline-block !important;
+    vertical-align: -4px !important;
+}
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="mute-notifications-refreshed"],
+html[data-car]:not([data-car="off"]) #pane-side [data-testid="icon-unread-count"] {
+    zoom: 1.6;
 }
 html[data-car]:not([data-car="off"]) #side [contenteditable="true"],
 html[data-car]:not([data-car="off"]) #side input[type="text"] {
