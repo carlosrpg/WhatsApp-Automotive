@@ -203,6 +203,7 @@ class MainActivity : ComponentActivity() {
         BackHandler { page = Page.CHAT }
         var removing by remember { mutableStateOf<String?>(null) }
         val sessions by app.hub.sessions.collectAsState()
+        val faces by app.faces.all.collectAsState()
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
             RoundButton(Icons.Back, stringResource(R.string.back)) { page = Page.CHAT }
             Label(stringResource(R.string.accounts), 32.sp, weight = FontWeight.Bold)
@@ -219,7 +220,7 @@ class MainActivity : ComponentActivity() {
                 },
                 selected = a.id == current?.id,
                 onClick = if (unlocked) ({ chosen = a.id; page = Page.CHAT }) else null,
-                leading = { if (unlocked) Face(a.name) else Box(Modifier.size(56.dp), Alignment.Center) { Icon(Icons.Lock, Ui.Muted, 36.dp) } },
+                leading = { if (unlocked) Face(a.name, picture = faces[a.id]) else Box(Modifier.size(56.dp), Alignment.Center) { Icon(Icons.Lock, Ui.Muted, 36.dp) } },
             ) { RoundButton(Icons.Trash, stringResource(R.string.remove), Ui.Red) { removing = if (removing == a.id) null else a.id } }
             if (removing == a.id) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
                 BigButton(stringResource(R.string.cancel), Modifier.weight(1f), primary = false) { removing = null }
@@ -266,9 +267,11 @@ class MainActivity : ComponentActivity() {
                     if (state == PageState.OFFLINE) Emblem(Icons.Offline, Ui.Amber) else CircularProgressIndicator(Modifier.size(72.dp), Ui.Green, strokeWidth = 6.dp)
                     Label(stringResource(if (state == PageState.OFFLINE) R.string.offline else R.string.opening), 24.sp, Ui.Soft)
                 }
+                // Outside a conversation there is nothing to speak or send: no bar, only the way to the accounts.
+                if (!view.inChat && !WindowInsets.isImeVisible) Box(Modifier.align(Alignment.BottomEnd).padding(20.dp)) { Me(account) }
             }
             // While typing, the keyboard takes the bar's place: the conversation gets that room. Its state is kept.
-            Box(if (WindowInsets.isImeVisible) Modifier.height(0.dp) else Modifier) { Dock(account, session, state, view) }
+            if (view.inChat) Box(if (WindowInsets.isImeVisible) Modifier.height(0.dp) else Modifier) { Dock(account, session, state, view) }
         }
     }
 
@@ -292,7 +295,18 @@ class MainActivity : ComponentActivity() {
         if (late) Label(stringResource(R.string.limited), 18.sp, Ui.Amber, modifier = Modifier.fillMaxWidth().background(Ui.Surface).padding(horizontal = 28.dp, vertical = 14.dp))
     }
 
-    /** The bar under WhatsApp, at the hand's reach: back, speak, send. */
+    /** Whose WhatsApp this is; a tap opens the accounts. */
+    @Composable
+    private fun Me(account: Account) {
+        val faces by app.faces.all.collectAsState()
+        val label = stringResource(R.string.accounts)
+        Box(
+            Modifier.size(Ui.Touch).clip(CircleShape).background(Ui.Surface).clickable(role = Role.Button) { page = Page.ACCOUNTS }.semantics { contentDescription = label },
+            Alignment.Center,
+        ) { Face(account.name, 74.dp, faces[account.id]) }
+    }
+
+    /** The bar under a conversation, at the hand's reach: back, speak, send. */
     @Composable
     private fun Dock(account: Account, session: WaSession, state: PageState, view: PageView) {
         val context = LocalContext.current
@@ -318,7 +332,8 @@ class MainActivity : ComponentActivity() {
             listening = run {
                 try {
                     val text = Dictation.listen(context) ?: throw WaException("nothing_heard")
-                    draft = session.ask("insert", JSONObject().put("text", if (draft) " $text" else text)).optBoolean("draft")
+                    session.ask("insert", JSONObject().put("text", if (draft) " $text" else text))
+                    draft = true
                 } finally {
                     listening = null
                 }
@@ -328,7 +343,7 @@ class MainActivity : ComponentActivity() {
             said?.let { Label(it, 18.sp, Ui.Amber, modifier = Modifier.padding(horizontal = 12.dp)) }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 val ready = state == PageState.READY || state == PageState.LIMITED
-                if (view.inChat || view.panel) RoundButton(Icons.Back, stringResource(R.string.back)) { session.post("back") }
+                RoundButton(Icons.Back, stringResource(R.string.back)) { session.post("back") }
                 when {
                     listening != null -> BigButton(stringResource(R.string.listening), Modifier.weight(1f), Icons.Mic, pulse = true) { listening?.cancel() }
                     draft -> {
@@ -336,10 +351,9 @@ class MainActivity : ComponentActivity() {
                         RoundButton(Icons.Mic, stringResource(R.string.speak_more)) { speak() }
                         BigButton(stringResource(R.string.send), Modifier.weight(1f), Icons.Send) { run { session.ask("sendDraft"); draft = false } }
                     }
-                    else -> BigButton(stringResource(if (view.inChat) R.string.speak_message else R.string.speak_search), Modifier.weight(1f), Icons.Mic, enabled = ready) { speak() }
+                    else -> BigButton(stringResource(R.string.speak_message), Modifier.weight(1f), Icons.Mic, enabled = ready) { speak() }
                 }
-                val accounts = stringResource(R.string.accounts)
-                Box(Modifier.size(Ui.Touch).clip(CircleShape).clickable(role = Role.Button) { page = Page.ACCOUNTS }.semantics { contentDescription = accounts }, Alignment.Center) { Face(account.name, 60.dp) }
+                Me(account)
             }
         }
     }

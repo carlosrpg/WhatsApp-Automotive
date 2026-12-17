@@ -134,6 +134,15 @@
         if (!force && now === lastState) return;
         lastState = now;
         post({ event: "state", state: now, missing: [...missing] });
+        if (now === "ready") tellMe();
+    }
+
+    /** This person's own profile picture, for the app's button. */
+    async function tellMe() {
+        const me = mod("WAWebUserPrefsMeUser");
+        const id = me && (me.getMaybeMePnUser() || me.getMaybeMeLidUser());
+        const picture = id ? await pictureOf({ id }) : null;
+        if (picture) post({ event: "me", picture });
     }
 
     // --- layout ---------------------------------------------------------------------------------------------------
@@ -181,6 +190,16 @@
     document.addEventListener("click", (e) => {
         if (e.target.closest && e.target.closest("#pane-side [role=listitem], #pane-side [role=row]") && document.getElementById("main")) setTimeout(() => setView("chat"), 80);
     }, true);
+    // WhatsApp puts the cursor in a text box by itself, with every chat and panel it opens, and the keyboard would then
+    // cover half of it: the app shows the keyboard only after a touch on a box, or on the row it is in. The cursor itself
+    // is left alone: taken away, WhatsApp puts it back at once, for ever.
+    document.addEventListener("pointerdown", (e) => {
+        const at = e.target;
+        if (!at.closest) return;
+        const box = at.closest('[contenteditable="true"], input, textarea, [data-testid="compose-box"]') || (at.parentElement && at.parentElement.querySelector(':scope > input, :scope > [contenteditable="true"]'));
+        if (box) post({ event: "box" });
+    }, true);
+
     // As wide as the screen, and as tall as what the keyboard leaves of it: by default the page keeps its full height
     // and the keyboard covers the box being typed in.
     document.addEventListener("DOMContentLoaded", () => {
@@ -333,11 +352,10 @@
             return { name: chatName(c) };
         },
 
-        /** Dictated words: into the open conversation's draft, else into the chat search. */
+        /** Dictated words, into the open conversation's draft. */
         async insert({ text }) {
-            const inChat = root.getAttribute("data-car-view") === "chat";
-            if (!await type(inChat ? "#main footer" : "#side", text, !inChat)) throw new Error("no_text_box");
-            return { draft: inChat };
+            if (!await type("#main footer", text, false)) throw new Error("no_text_box");
+            return {};
         },
 
         /** Sends what is in the open conversation's box. Not by its button: that one has only a translated name, and others beside it. */

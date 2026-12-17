@@ -86,6 +86,7 @@ class Hub(private val app: App) {
 
     fun remove(account: Account) {
         app.accounts.remove(account.id)
+        app.faces.remove(account.id)
         app.notifier.clear(account.id)
         closing.remove(account.id)?.cancel()
         closePage(account.id)
@@ -148,6 +149,7 @@ class Hub(private val app: App) {
                 val seen = onScreen?.let { (id, chat) -> id == account.id && (chat.isEmpty() || chat == message.chat) } == true
                 if (isUnlocked(account) && !seen) app.notifier.show(message)
             }
+            "me" -> app.faces.update(account.id, msg.optString("picture"))
             "read" -> app.notifier.clear(account.id, msg.optString("chat"))
         }
     }
