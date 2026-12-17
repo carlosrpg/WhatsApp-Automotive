@@ -258,6 +258,6 @@ class WaSession(private val context: Context, val account: String, private val o
         const val BOX_TOUCH_MS = 1_500L
         const val ANSWER_MS = 25_000L
         const val FIRST_RETRY_MS = 10_000L
-        const val MAX_RETRY_MS = 5 * 60_000L
+        const val MAX_RETRY_MS = 60_000L
     }
 }

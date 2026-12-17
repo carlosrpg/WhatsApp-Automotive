@@ -45,6 +45,10 @@ class Hub(private val app: App) {
     /** The account whose sign-in is being refreshed with its phone away. */
     private var refreshing: String? = null
     private val closing = HashMap<String, Job>()
+    /** The accounts unlocked at the last look. */
+    private var here = emptySet<String>()
+    /** For how many checks in a row a page has been loading. */
+    private val loading = HashMap<String, Int>()
 
     fun start() {
         Engine.onWebNotification = ::webNotification
@@ -71,11 +75,17 @@ class Hub(private val app: App) {
 
     private fun reconcile() {
         val accounts = app.accounts.list.value
-        val here = unlocked().map { it.id }.toSet()
+        val before = here
+        here = unlocked().map { it.id }.toSet()
         here.forEach { id ->
             closing.remove(id)?.cancel()
+            app.accounts.update(id) { it.here(System.currentTimeMillis()) }
             openPage(id)
+            // Its link blinked: its notifications went with it, and the page, still open, will not tell again by itself.
+            if (id !in before) app.scope.launch { catchUp(id) }
         }
+        // Its gap counts from when it left, not from the last check.
+        (before - here).forEach { id -> app.accounts.update(id) { it.copy(hereLast = System.currentTimeMillis()) } }
         for (id in sessions.value.keys - here) {
             // Locked at once: nothing of it stays on show. The page itself gets a moment, as a phone's link can blink.
             app.notifier.clear(id)
@@ -110,15 +120,46 @@ class Hub(private val app: App) {
 
     // --- keeping the sign-ins alive -----------------------------------------------------------------------------
 
+    /**
+     * Shows what is unread since the phone paired and has no notification: whatever way it got lost (the
+     * link blinked, the page or this app started again, an event never came), it is back within one check.
+     * False when the page did not answer.
+     */
+    private suspend fun catchUp(id: String): Boolean {
+        val account = unlocked().firstOrNull { it.id == id } ?: return true
+        val session = sessions.value[id]?.takeIf { it.state.value == PageState.READY } ?: return true
+        val found = try {
+            session.ask("unread", JSONObject().put("since", (account.hereSince - CLOCK_SLACK_MS) / 1000)).getJSONArray("messages")
+        } catch (e: WaException) {
+            return e.message != "no_answer"
+        }
+        for (i in 0 until found.length()) arrived(Incoming.of(id, found.getJSONObject(i)))
+        return true
+    }
+
+    private fun arrived(message: Incoming) {
+        val account = unlocked().firstOrNull { it.id == message.account } ?: return
+        // A page syncing after the phone paired, or kept open a moment after it left, also reports what came while away.
+        if (!account.cameWhileHere(message.time)) return
+        val seen = visible && onScreen?.let { (id, chat) -> id == message.account && (chat.isEmpty() || chat == message.chat) } == true
+        if (seen) app.notifier.seen(message) else app.notifier.show(message)
+    }
+
     private suspend fun keepAlive() {
+        unlocked().forEach { account -> app.accounts.update(account.id) { it.here(System.currentTimeMillis()) } }
         // Open pages hold their own connection; asked something so one that hangs is noticed and loaded again.
-        sessions.value.values.filter { it.state.value == PageState.READY }.forEach { session ->
-            try {
-                session.ask("chats", JSONObject().put("limit", 1))
-                alive(session.account)
-            } catch (e: WaException) {
-                if (e.message == "no_answer") session.restart()
+        sessions.value.values.toList().forEach { session ->
+            val id = session.account
+            when (session.state.value) {
+                PageState.READY -> if (catchUp(id)) alive(id) else session.restart()
+                PageState.LOADING -> {
+                    loading[id] = (loading[id] ?: 0) + 1
+                    if (loading[id] == STUCK_CHECKS) session.restart()
+                    if (loading[id]!! < STUCK_CHECKS) return@forEach
+                }
+                else -> Unit
             }
+            loading.remove(id)
         }
         while (true) {
             val due = keepAliveDue(app.accounts.list.value, app.bluetooth.connected.value.map { it.address }.toSet(), System.currentTimeMillis()) ?: return
@@ -152,18 +193,18 @@ class Hub(private val app: App) {
         val account = app.accounts.list.value.firstOrNull { it.id == session.account } ?: return
         when (msg.optString("event")) {
             "state" -> when (session.state.value) {
-                PageState.READY, PageState.LIMITED -> alive(account.id)
+                PageState.READY -> {
+                    alive(account.id)
+                    app.scope.launch { catchUp(account.id) }
+                }
+                PageState.LIMITED -> alive(account.id)
                 PageState.LOGIN -> if (account.linked) {
                     app.accounts.update(account.id) { it.copy(linked = false) }
                     app.notifier.clear(account.id)
                 }
                 else -> Unit
             }
-            "message" -> {
-                val message = Incoming.of(account.id, msg)
-                val seen = visible && onScreen?.let { (id, chat) -> id == account.id && (chat.isEmpty() || chat == message.chat) } == true
-                if (isUnlocked(account) && !seen) app.notifier.show(message)
-            }
+            "message" -> arrived(Incoming.of(account.id, msg))
             "me" -> app.faces.update(account.id, msg.optString("picture"))
             "picture" -> if (isUnlocked(account)) app.notifier.picture(account.id, msg.optString("chat"), msg.optString("picture"))
             "read" -> app.notifier.clear(account.id, msg.optString("chat"))
@@ -214,8 +255,9 @@ class Hub(private val app: App) {
     private companion object {
         const val TAG = "WaHub"
         const val CLOSE_DELAY_MS = 60_000L
-        val FIRST_CHECK_MS = if (BuildConfig.DEBUG) 5_000L else 2 * 60_000L
-        val CHECK_MS = if (BuildConfig.DEBUG) 15_000L else 10 * 60_000L
+        val FIRST_CHECK_MS = if (BuildConfig.DEBUG) 5_000L else 60_000L
+        val CHECK_MS = if (BuildConfig.DEBUG) 15_000L else 60_000L
+        const val STUCK_CHECKS = 5
         const val REFRESH_WAIT_MS = 3 * 60_000L
         val REFRESH_STAY_MS = if (BuildConfig.DEBUG) 5_000L else 60_000L
         const val OPENING_MS = 40_000L

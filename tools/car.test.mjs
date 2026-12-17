@@ -141,3 +141,20 @@ test("says so when WhatsApp's modules are gone", async () => {
     assert.equal((await p.ask("chats")).ok, false);
     assert.equal((await p.ask("constructor")).error, "unknown_command");
 });
+
+test("lists what is unread and would have been announced, however it got lost", async () => {
+    const p = page();
+    const now = Math.floor(Date.now() / 1000);
+    p.fake.receive("ana", "read already", { t: now - 50 });
+    await p.ask("read", { chat: "5511911111111@c.us" });
+    p.fake.receive("ana", "oi", { t: now - 40 });
+    p.fake.receive("family", "jantar?", { t: now - 30 });
+    p.fake.receive("work", "muted");
+    p.fake.receive("joao", "before the drive", { t: now - 5000 });
+    p.fake.receive("joao", "", { type: "e2e_notification" });
+    p.fake.chats.mariana.locked = true;
+    p.fake.receive("mariana", "behind the chat lock");
+    const r = await p.ask("unread", { since: now - 1000 });
+    assert.deepEqual(Array.from(r.result.messages, (m) => m.text), ["oi", "jantar?"]);
+    assert.ok(r.result.messages.every((m) => m.id));
+});

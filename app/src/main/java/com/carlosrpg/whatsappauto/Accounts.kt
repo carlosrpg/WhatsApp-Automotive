@@ -14,6 +14,7 @@ import org.json.JSONObject
  * @property id also the name of the account's own browser storage: no account can reach another's.
  * @property linked WhatsApp was signed in the last time it was opened.
  * @property lastAlive when it was last seen signed in, in ms; what [keepAliveDue] goes by.
+ * @property hereSince when its phone came into the car, in ms, and [hereLast] when it was last seen there.
  */
 data class Account(
     val id: String,
@@ -22,7 +23,15 @@ data class Account(
     val deviceName: String,
     val linked: Boolean = false,
     val lastAlive: Long = 0,
-)
+    val hereSince: Long = 0,
+    val hereLast: Long = 0,
+) {
+    /** Its phone is here at [now]: still the same pairing after a short gap, such as a blink of the link or this app starting again. */
+    fun here(now: Long) = copy(hereSince = if (now - hereLast in 0..STAY_GAP_MS) hereSince else now, hereLast = now)
+
+    /** A message sent at [time] came while its phone was in the car; what came while the driver was away never shows. */
+    fun cameWhileHere(time: Long) = hereSince > 0 && time >= hereSince - CLOCK_SLACK_MS
+}
 
 class Accounts(context: Context) {
     private val prefs = context.getSharedPreferences("accounts", Context.MODE_PRIVATE)
@@ -52,13 +61,17 @@ class Accounts(context: Context) {
             list.map {
                 JSONObject().put("id", it.id).put("name", it.name).put("device", it.device).put("deviceName", it.deviceName)
                     .put("linked", it.linked).put("lastAlive", it.lastAlive)
+                    .put("hereSince", it.hereSince).put("hereLast", it.hereLast)
             }
         ).toString()
 
         internal fun decode(json: String?): List<Account> {
             val a = JSONArray(json ?: return emptyList())
             return (0 until a.length()).map(a::getJSONObject).map {
-                Account(it.getString("id"), it.getString("name"), it.getString("device"), it.getString("deviceName"), it.optBoolean("linked"), it.optLong("lastAlive"))
+                Account(
+                    it.getString("id"), it.getString("name"), it.getString("device"), it.getString("deviceName"), it.optBoolean("linked"),
+                    it.optLong("lastAlive"), it.optLong("hereSince"), it.optLong("hereLast"),
+                )
             }
         }
     }
@@ -70,5 +83,11 @@ class Accounts(context: Context) {
  */
 internal fun keepAliveDue(accounts: List<Account>, connected: Set<String>, now: Long): Account? =
     accounts.filter { it.linked && it.device !in connected && now - it.lastAlive >= KEEP_ALIVE_MS }.minByOrNull { it.lastAlive }
+
+/** Away this long or less is a blink of the link, or this app restarted, not the driver leaving with the phone. */
+internal const val STAY_GAP_MS = 2 * 60_000L
+
+/** WhatsApp's clock against the car's. */
+internal const val CLOCK_SLACK_MS = 30_000L
 
 internal const val KEEP_ALIVE_MS = 12 * 60 * 60_000L

@@ -6,7 +6,7 @@
     "use strict";
 
     const NARROW_PX = 900; // below this the list and the conversation do not fit side by side
-    const FRESH_S = 15 * 60; // what arrived this long before the page opened (the car was starting) is still announced; older is not
+    const FRESH_S = 15 * 60; // older than this before the page opened is never announced; the app narrows it to when the phone paired
     const openedAt = Date.now() / 1000;
     const root = document.documentElement;
 
@@ -287,6 +287,17 @@
         return chat;
     }
 
+    /** The last [limit] messages of [c] that are [wanted], oldest first; fetched when the page holds fewer. */
+    async function lastOf(c, limit, wanted) {
+        const held = () => c.msgs.getModelsArray().filter(wanted);
+        const earlier = mod("WAWebChatLoadMessages");
+        for (let i = 0; earlier && i < 3 && held().length < limit; i++) {
+            const got = await within(earlier.loadEarlierMsgs({ chat: c }), 4000);
+            if (!got || !got.length) break;
+        }
+        return held().sort((a, b) => a.t - b.t).slice(-limit);
+    }
+
     const commands = {
         hello() { lastView = ""; tellState(true); layout(); return {}; },
 
@@ -324,13 +335,18 @@
         async messages({ chat, limit = 10 }) {
             const c = await chatOf(chat);
             if (!c) throw new Error("no_chat");
-            const wanted = () => c.msgs.getModelsArray().filter((m) => SPOKEN.has(m.type));
-            const earlier = mod("WAWebChatLoadMessages");
-            for (let i = 0; earlier && i < 3 && wanted().length < limit; i++) {
-                const got = await within(earlier.loadEarlierMsgs({ chat: c }), 4000);
-                if (!got || !got.length) break;
-            }
-            return { name: chatName(c), messages: wanted().sort((a, b) => a.t - b.t).slice(-limit).map(messageOf) };
+            return { name: chatName(c), messages: (await lastOf(c, limit, (m) => SPOKEN.has(m.type))).map(messageOf) };
+        },
+
+        /** What is unread since [since] and would have been announced: for whatever was missed, or announced and lost since. */
+        async unread({ since, limit = 8 }) {
+            const chats = store().Chat.getModelsArray().filter((c) => c.unreadCount > 0 && (c.t || 0) >= since && isPerson(idOf(c.id)) && !locked(c));
+            // Side by side: one slow chat must not make the page look hung.
+            const each = await Promise.all(chats.map(async (c) => {
+                const theirs = await lastOf(c, Math.min(c.unreadCount, limit), (m) => !m.id.fromMe);
+                return theirs.filter((m) => SPOKEN.has(m.type) && (m.t || 0) >= since && !silenced(m, c)).map(messageOf);
+            }));
+            return { messages: each.flat().sort((a, b) => a.time - b.time) };
         },
 
         async send({ chat, text }) {
