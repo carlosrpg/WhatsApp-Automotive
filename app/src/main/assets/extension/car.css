@@ -201,18 +201,35 @@ html[data-car]:not([data-car="off"]) [role="dialog"] button {
 
 /* --- the conversation ---------------------------------------------------------------------------------------- */
 
+/* The whole conversation a third larger: texts, names, times, quotes, voice messages and their buttons alike. */
+html[data-car]:not([data-car="off"]) #main [data-testid="conversation-panel-body"] {
+    zoom: 1.35;
+}
 html[data-car]:not([data-car="off"]) #main .copyable-text,
 html[data-car]:not([data-car="off"]) #main .selectable-text {
     font-size: 19px !important;
     line-height: 1.38 !important;
 }
-html[data-car]:not([data-car="off"]) #main header span[dir="auto"] {
-    font-size: 20px !important;
+html[data-car]:not([data-car="off"]) #main [data-testid="msg-meta"],
+html[data-car]:not([data-car="off"]) #main [data-testid="msg-meta"] span {
+    font-size: 13px !important;
 }
-
-html[data-car]:not([data-car="off"]) #main footer [contenteditable="true"] {
-    font-size: 20px !important;
-    line-height: 1.4 !important;
+/* Wide bubbles: the margins go, but for the left one in groups, where the pictures are. */
+html[data-car]:not([data-car="off"]) #main div:has(> [data-testid="msg-container"]) {
+    padding-inline-end: 14px !important;
+}
+html[data-car]:not([data-car="off"]) #main:not(:has([data-testid="group-chat-profile-picture"])) div:has(> [data-testid="msg-container"]) {
+    padding-inline-start: 14px !important;
+}
+html[data-car]:not([data-car="off"]) #main header span[dir="auto"] {
+    font-size: 26px !important;
+    line-height: 32px !important;
+}
+html[data-car]:not([data-car="off"]) #main footer [contenteditable="true"],
+html[data-car]:not([data-car="off"]) #main footer [contenteditable="true"] + div,
+html[data-car]:not([data-car="off"]) #main footer [contenteditable="true"] + div * {
+    font-size: 26px !important;
+    line-height: 1.35 !important;
 }
 
 /* Nothing slides or fades in the driver's eye. */
