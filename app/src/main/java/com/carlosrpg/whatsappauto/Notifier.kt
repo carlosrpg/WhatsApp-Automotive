@@ -21,13 +21,15 @@ import org.json.JSONObject
 data class Incoming(
     val account: String, val chat: String, val name: String, val sender: String, val group: Boolean,
     val type: String, val text: String, val time: Long,
+    /** WhatsApp's id of the message; empty when it came without one. */
+    val id: String = "",
 ) {
     val key get() = chat.ifEmpty { name }
 
     companion object {
         fun of(account: String, m: JSONObject) = Incoming(
             account, m.optString("chat"), m.optString("name"), m.optString("sender"), m.optBoolean("group"), m.optString("type"),
-            m.optString("text"), m.optLong("time") * 1000,
+            m.optString("text"), m.optLong("time") * 1000, m.optString("id"),
         )
     }
 }
@@ -42,6 +44,8 @@ class Notifier(private val context: Context) {
     /** The unread messages shown, by account and conversation. */
     private val shown = LinkedHashMap<Pair<String, String>, List<Incoming>>()
     private val pictures = HashMap<Pair<String, String>, Bitmap>()
+    /** The ids of unread messages that were seen on screen or swiped away: not announced again. */
+    private val passed = HashSet<String>()
 
     init {
         manager.createNotificationChannel(NotificationChannel(MESSAGES, context.getString(R.string.channel_messages), NotificationManager.IMPORTANCE_DEFAULT))
@@ -58,8 +62,22 @@ class Notifier(private val context: Context) {
 
     fun show(message: Incoming) {
         val key = message.account to message.key
-        shown[key] = (shown[key].orEmpty() + message).takeLast(MAX_LINES)
+        val before = shown[key].orEmpty()
+        if (message.id.isNotEmpty() && (message.id in passed || before.any { it.id == message.id })) return
+        val lines = (before + message).sortedBy { it.time }.takeLast(MAX_LINES)
+        if (lines == before) return
+        shown[key] = lines
         post(key, alert = true)
+    }
+
+    /** [message] was on screen as it arrived. */
+    fun seen(message: Incoming) {
+        passed += message.id
+    }
+
+    /** The driver swiped the conversation's notification away: only what comes after it is news. */
+    fun dismissed(account: String, chat: String) {
+        shown.remove(account to chat)?.forEach { passed += it.id }
     }
 
     /** The conversation's profile picture, at [url]: it comes after the message, which does not wait for it. */
@@ -99,6 +117,7 @@ class Notifier(private val context: Context) {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .addExtras(Bundle().apply { putString(EXTRA_CHAT, last.chat); putString(EXTRA_ACCOUNT, last.account) })
         picture?.let { builder.setLargeIcon(it) }
+        builder.setDeleteIntent(action(ActionReceiver.DISMISSED, last, mutable = false))
         if (last.chat.isNotEmpty()) {
             val icon = Icon.createWithResource(context, R.drawable.ic_chat)
             builder.setContentIntent(
@@ -119,8 +138,8 @@ class Notifier(private val context: Context) {
 
     private fun action(name: String, m: Incoming, mutable: Boolean): PendingIntent {
         // The data makes each conversation's intent its own: extras alone do not.
-        val intent = Intent(name, Uri.fromParts("wa", "${m.account}/${m.chat}", null), context, ActionReceiver::class.java)
-            .putExtra(EXTRA_ACCOUNT, m.account).putExtra(EXTRA_CHAT, m.chat)
+        val intent = Intent(name, Uri.fromParts("wa", "${m.account}/${m.key}", null), context, ActionReceiver::class.java)
+            .putExtra(EXTRA_ACCOUNT, m.account).putExtra(EXTRA_CHAT, m.key)
         // Mutable only where the reply's text has to be filled in.
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
     }

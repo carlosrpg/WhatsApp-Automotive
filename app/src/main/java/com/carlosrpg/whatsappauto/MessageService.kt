@@ -37,7 +37,9 @@ class BootReceiver : BroadcastReceiver() {
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val account = intent.getStringExtra(Notifier.EXTRA_ACCOUNT) ?: return
-        val args = JSONObject().put("chat", intent.getStringExtra(Notifier.EXTRA_CHAT))
+        val chat = intent.getStringExtra(Notifier.EXTRA_CHAT) ?: return
+        if (intent.action == DISMISSED) return context.app.notifier.dismissed(account, chat)
+        val args = JSONObject().put("chat", chat)
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(TEXT)?.toString()?.trim()
         if (intent.action == REPLY && text.isNullOrEmpty()) return
         val done = goAsync()
@@ -55,6 +57,7 @@ class ActionReceiver : BroadcastReceiver() {
     companion object {
         const val REPLY = "com.carlosrpg.whatsappauto.NOTIFICATION_REPLY"
         const val READ = "com.carlosrpg.whatsappauto.NOTIFICATION_READ"
+        const val DISMISSED = "com.carlosrpg.whatsappauto.NOTIFICATION_DISMISSED"
         const val TEXT = "text"
     }
 }

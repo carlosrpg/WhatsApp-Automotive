@@ -1,7 +1,9 @@
 package com.carlosrpg.whatsappauto
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LogicTest {
@@ -20,6 +22,26 @@ class LogicTest {
         assertEquals(older, keepAliveDue(listOf(old, older), emptySet(), now))
         assertEquals(old, keepAliveDue(listOf(old, older), setOf("BB"), now)) // BB's page is open anyway
         assertNull(keepAliveDue(listOf(account("new", "AA", lastAlive = now - 1), account("never linked", "CC", linked = false)), emptySet(), now))
+    }
+
+    @Test fun aShortGapIsStillTheSameDrive() {
+        val start = 100 * STAY_GAP_MS
+        val came = account("ana", "AA").here(start)
+        assertEquals(start, came.hereSince)
+        val blinked = came.here(start + STAY_GAP_MS)
+        assertEquals(start, blinked.hereSince)
+        assertEquals(start + 3 * STAY_GAP_MS, blinked.here(start + 3 * STAY_GAP_MS).hereSince)
+    }
+
+    @Test fun onlyWhatCameWhileThePhoneWasHereShows() {
+        val start = 100 * STAY_GAP_MS
+        val came = account("ana", "AA").here(start)
+        assertTrue(came.cameWhileHere(start + 1))
+        assertTrue(came.cameWhileHere(start - CLOCK_SLACK_MS)) // the clocks differ a little
+        assertFalse(came.cameWhileHere(start - CLOCK_SLACK_MS - 1))
+        assertFalse(account("ana", "AA").cameWhileHere(start)) // never here
+        // Back after the driver left with the phone: what came meanwhile stays out.
+        assertFalse(came.here(start + 5 * STAY_GAP_MS).cameWhileHere(start + 2 * STAY_GAP_MS))
     }
 
     @Test fun readsTheLinksAssistantsSend() {
