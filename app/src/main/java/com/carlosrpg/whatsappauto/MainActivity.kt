@@ -65,7 +65,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoView
-import java.util.UUID
+import kotlin.math.abs
 
 /**
  * The app's one screen. What it shows follows from whose phone is connected: no account yet, the setup; none of the
@@ -97,13 +97,22 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         app.bluetooth.refresh()
         onShow = true
+    }
+
+    // In front, not merely started: under the car's own panels, or a dialog, nobody is reading it.
+    override fun onResume() {
+        super.onResume()
         app.hub.visible = true
+    }
+
+    override fun onPause() {
+        super.onPause()
+        app.hub.visible = false
     }
 
     override fun onStop() {
         super.onStop()
         onShow = false
-        app.hub.visible = false
     }
 
     /** A notification's conversation, or a person named by another app. Only ever opens what is unlocked. */
@@ -151,6 +160,11 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AddPage(here: List<PairedDevice>, first: Boolean) = Page {
         if (!first) BackHandler { page = Page.ACCOUNTS }
+        // WhatsApp loads behind this page, so its code is up when the person is done here.
+        DisposableEffect(Unit) {
+            app.hub.prepare()
+            onDispose { app.hub.unprepare() }
+        }
         var device by remember { mutableStateOf<PairedDevice?>(null) }
         var name by remember { mutableStateOf("") }
         // A phone that has left cannot be tied to.
@@ -179,7 +193,7 @@ class MainActivity : ComponentActivity() {
             )
             BigButton(stringResource(R.string.setup_continue), Modifier.fillMaxWidth(), enabled = picked != null && name.isNotBlank()) {
                 val phone = picked ?: return@BigButton
-                val account = Account(UUID.randomUUID().toString(), name.trim(), phone.address, phone.name)
+                val account = Account(app.accounts.nextId(), name.trim(), phone.address, phone.name)
                 app.accounts.add(account)
                 chosen = account.id
                 page = Page.CHAT
@@ -235,10 +249,17 @@ class MainActivity : ComponentActivity() {
         Tile(stringResource(R.string.car_layout), stringResource(R.string.car_layout_hint), onClick = { app.accounts.setCarLayout(!car) }) {
             Label(stringResource(if (car) R.string.on else R.string.off), 22.sp, if (car) Ui.Green else Ui.Muted, FontWeight.Bold)
         }
-        Tile(stringResource(R.string.quicksettings), stringResource(if (quickSettingsHere()) R.string.quicksettings_yes else R.string.quicksettings_no))
+        val blocked = remember(onShow) { app.notifier.blocked() }
+        Tile(stringResource(R.string.notify_title), blocked ?: stringResource(R.string.notify_ok), onClick = if (blocked == null && current != null) ({ app.notifier.test(current.id) }) else null) {
+            Label(stringResource(if (blocked == null) R.string.on else R.string.off), 22.sp, if (blocked == null) Ui.Green else Ui.Amber, FontWeight.Bold)
+        }
+        // For when a message did not arrive: where the page is, and what became of the last ones. Not a word of them.
         sessions.values.firstOrNull { it.account == current?.id }?.let { s ->
             val state by s.state.collectAsState()
-            Label("WhatsApp: $state" + if (s.missing.isEmpty()) "" else " · ${s.missing}", 16.sp, Ui.Muted, modifier = Modifier.fillMaxWidth())
+            val trail by app.hub.trail.collectAsState()
+            val clock = if (abs(s.clockAhead) > CLOCK_SLACK_MS / 1000) " · car clock ${s.clockAhead} s ahead" else ""
+            val status = "WhatsApp: $state" + (if (s.missing.isEmpty()) "" else " · ${s.missing}") + clock
+            Label((listOf(status) + trail).joinToString("\n"), 16.sp, Ui.Muted, modifier = Modifier.fillMaxWidth())
         }
     }
 
@@ -256,9 +277,12 @@ class MainActivity : ComponentActivity() {
             app.hub.onScreen = account.id to view.chat
             onDispose { app.hub.onScreen = null }
         }
+        val blocked = remember(onShow) { app.notifier.blocked() }
         Column(Modifier.fillMaxSize()) {
             if (state == PageState.LOGIN) LinkHelp(account)
             if (state == PageState.LIMITED) LimitedNotice()
+            // Said where it is seen: without it the app looks fine and announces nothing.
+            if (blocked != null && !view.inChat) Label(blocked, 18.sp, Ui.Amber, modifier = Modifier.fillMaxWidth().background(Ui.Surface).padding(horizontal = 28.dp, vertical = 14.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 // Off screen the page is let go of: WhatsApp then knows nobody is looking, and announces messages.
                 if (onShow) AndroidView(

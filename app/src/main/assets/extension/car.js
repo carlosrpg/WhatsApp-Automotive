@@ -6,8 +6,10 @@
     "use strict";
 
     const NARROW_PX = 900; // below this the list and the conversation do not fit side by side
-    const FRESH_S = 15 * 60; // older than this before the page opened is never announced; the app narrows it to when the phone paired
-    const openedAt = Date.now() / 1000;
+    const FRESH_S = 15 * 60; // older than this before the page opened is never announced; the app narrows it to when the phone connected
+    // shortcut: a fixed wait, as nothing tells when a new sign-in's settings have all arrived; listen for WhatsApp's own end of that sync if a muted chat still gets through.
+    const SETTLE_MS = 90 * 1000;
+    const opened = Date.now();
     const root = document.documentElement;
 
     const post = (msg) => document.dispatchEvent(new CustomEvent("car-out", { detail: JSON.stringify(msg) }));
@@ -28,6 +30,11 @@
     }
 
     const store = () => mod("WAWebCollections");
+
+    /** The time by WhatsApp's clock, in seconds, the one a message's own time is told by: the car's can be minutes off. */
+    function now() {
+        try { return mod("WATimeUtils").unixTime(); } catch (e) { return Math.floor(Date.now() / 1000); }
+    }
     const idOf = (wid) => (wid && (wid._serialized || wid.$1 || String(wid))) || "";
     const isPerson = (id) => /@(c\.us|lid|g\.us)$/.test(id); // not status updates, channels or broadcasts
 
@@ -53,11 +60,14 @@
      * message notifications off in WhatsApp Web's settings.
      */
     function silenced(msg, chat) {
-        const rules = mod("WAWebNotificationHelpers");
-        if (!rules) return muted(chat) || !!chat.archive;
-        if (rules.isMutedAndNotMentioned(msg) || rules.isMentionAllMutedForMsg(msg) || rules.isArchivedAndNotMentioned(msg)) return true;
-        const permission = mod("WAWebNotificationPermission");
-        return !!permission && permission.isNotificationPermissionGranted() && !rules.shouldEnableNotificationGranular(chat);
+        try {
+            const rules = mod("WAWebNotificationHelpers");
+            if (rules.isMutedAndNotMentioned(msg) || rules.isMentionAllMutedForMsg(msg) || rules.isArchivedAndNotMentioned(msg)) return true;
+            const permission = mod("WAWebNotificationPermission");
+            return !!permission && permission.isNotificationPermissionGranted() && !rules.shouldEnableNotificationGranular(chat);
+        } catch (e) { // gone, or changed under us: the chat's own mute, without the exceptions. Never an error that would silence every chat.
+            return muted(chat) || !!chat.archive;
+        }
     }
 
     /** Put behind WhatsApp's own chat lock: never announced, listed or read out. */
@@ -72,6 +82,7 @@
         return {
             id: idOf(msg.id), chat: idOf(msg.id.remote), name: chat ? chatName(chat) : senderName(msg), group: group,
             sender: msg.id.fromMe ? "" : senderName(msg), mine: !!msg.id.fromMe, type: msg.type, text: textOf(msg), time: msg.t || 0,
+            age: now() - (msg.t || 0), // by the one clock, so the app need not compare WhatsApp's with the car's
         };
     }
 
@@ -92,11 +103,17 @@
 
     // --- what the app is told -------------------------------------------------------------------------------------
 
+    let settling = 0; // until when a sign-in made just now is still fetching its settings: the chats come first, their mutes after
+
     async function announce(msg) {
         const id = idOf(msg.id.remote);
-        if (msg.id.fromMe || !isPerson(id) || !SPOKEN.has(msg.type) || (msg.t || 0) < openedAt - FRESH_S) return;
+        if (msg.id.fromMe || !isPerson(id) || !SPOKEN.has(msg.type)) return;
         const chat = store().Chat.get(msg.id.remote);
-        if (chat && (silenced(msg, chat) || locked(chat))) return;
+        // Why a message stays unannounced is told too, without a word of it: the app's status page shows it.
+        const quiet = now() - (msg.t || 0) > (Date.now() - opened) / 1000 + FRESH_S ? "old"
+            : Date.now() < settling ? "settling" // the app's next look at what is unread finds it, by the mutes that have come by then
+            : chat && silenced(msg, chat) ? "muted" : chat && locked(chat) ? "locked" : "";
+        if (quiet) return post({ event: "quiet", why: quiet });
         post({ event: "message", ...messageOf(msg) });
         // Never waited for: the message is what matters, and the picture may take long or never come.
         const picture = chat && await pictureOf(chat);
@@ -122,6 +139,7 @@
     }
 
     let lastState = "";
+    let signingIn = false;
 
     /** login: waiting to be linked; ready: signed in and listening; loading: neither yet. */
     function state() {
@@ -130,11 +148,13 @@
     }
 
     function tellState(force) {
-        const now = state();
-        if (!force && now === lastState) return;
-        lastState = now;
-        post({ event: "state", state: now, missing: [...missing] });
-        if (now === "ready") tellMe();
+        const is = state();
+        if (!force && is === lastState) return;
+        if (is === "login") signingIn = true;
+        if (is === "ready" && signingIn) { signingIn = false; settling = Date.now() + SETTLE_MS; }
+        lastState = is;
+        post({ event: "state", state: is, missing: [...missing] });
+        if (is === "ready") tellMe();
     }
 
     /** This person's own profile picture, for the app's button. */
@@ -338,15 +358,22 @@
             return { name: chatName(c), messages: (await lastOf(c, limit, (m) => SPOKEN.has(m.type))).map(messageOf) };
         },
 
-        /** What is unread since [since] and would have been announced: for whatever was missed, or announced and lost since. */
-        async unread({ since, limit = 8 }) {
+        /**
+         * What is unread, at most [maxAge] seconds old, and would have been announced: for whatever was missed, or
+         * announced and lost since. [now] is WhatsApp's clock, for the app to tell how far the car's is off.
+         */
+        async unread({ maxAge, limit = 8 }) {
+            if (Date.now() < settling) return { messages: [], now: now() };
+            const since = now() - maxAge;
             const chats = store().Chat.getModelsArray().filter((c) => c.unreadCount > 0 && (c.t || 0) >= since && isPerson(idOf(c.id)) && !locked(c));
-            // Side by side: one slow chat must not make the page look hung.
+            // Side by side: one slow chat must not make the page look hung. Nor one that cannot be read hide the others.
             const each = await Promise.all(chats.map(async (c) => {
-                const theirs = await lastOf(c, Math.min(c.unreadCount, limit), (m) => !m.id.fromMe);
-                return theirs.filter((m) => SPOKEN.has(m.type) && (m.t || 0) >= since && !silenced(m, c)).map(messageOf);
+                try {
+                    const theirs = await lastOf(c, Math.min(c.unreadCount, limit), (m) => !m.id.fromMe);
+                    return theirs.filter((m) => SPOKEN.has(m.type) && (m.t || 0) >= since && !silenced(m, c)).map(messageOf);
+                } catch (e) { return []; }
             }));
-            return { messages: each.flat().sort((a, b) => a.time - b.time) };
+            return { messages: each.flat().sort((a, b) => a.time - b.time), now: now() };
         },
 
         async send({ chat, text }) {

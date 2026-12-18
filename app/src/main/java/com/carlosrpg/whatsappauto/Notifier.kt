@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -23,13 +24,15 @@ data class Incoming(
     val type: String, val text: String, val time: Long,
     /** WhatsApp's id of the message; empty when it came without one. */
     val id: String = "",
+    /** How old it was when the page told of it, in ms, by WhatsApp's own clock. */
+    val age: Long = 0,
 ) {
     val key get() = chat.ifEmpty { name }
 
     companion object {
         fun of(account: String, m: JSONObject) = Incoming(
             account, m.optString("chat"), m.optString("name"), m.optString("sender"), m.optBoolean("group"), m.optString("type"),
-            m.optString("text"), m.optLong("time") * 1000, m.optString("id"),
+            m.optString("text"), m.optLong("time") * 1000, m.optString("id"), m.optLong("age") * 1000,
         )
     }
 }
@@ -60,19 +63,38 @@ class Notifier(private val context: Context) {
     /** The newest unread message: what "reply" means with nobody named. */
     fun latest(): Incoming? = shown.values.mapNotNull { it.lastOrNull() }.filter { it.chat.isNotEmpty() }.maxByOrNull { it.time }
 
-    fun show(message: Incoming) {
+    /** False when there was nothing new to it: shown already, seen on screen or swiped away. */
+    fun show(message: Incoming): Boolean {
         val key = message.account to message.key
         val before = shown[key].orEmpty()
-        if (message.id.isNotEmpty() && (message.id in passed || before.any { it.id == message.id })) return
+        if (message.id.isNotEmpty() && (message.id in passed || before.any { it.id == message.id })) return false
         val lines = (before + message).sortedBy { it.time }.takeLast(MAX_LINES)
-        if (lines == before) return
+        if (lines == before) return false
         shown[key] = lines
         post(key, alert = true)
+        return true
     }
 
-    /** [message] was on screen as it arrived. */
-    fun seen(message: Incoming) {
-        passed += message.id
+    /** [message] was on screen as it arrived. False when that was known. */
+    fun seen(message: Incoming) = passed.add(message.id)
+
+    /**
+     * What keeps a message from reaching the driver, in words to show; null when nothing does. The car's own screen
+     * shows no app's notifications: QuickSettings does, and reads them by an access that only adb can give on this car.
+     */
+    fun blocked(): String? = when {
+        !manager.areNotificationsEnabled() || manager.getNotificationChannel(MESSAGES)?.importance == NotificationManager.IMPORTANCE_NONE ->
+            context.getString(R.string.notify_blocked)
+        context.packageManager.resolveContentProvider("$QUICK_SETTINGS.voice", 0) == null -> context.getString(R.string.quicksettings_no)
+        Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty().split(':').none { it.startsWith("$QUICK_SETTINGS/") } ->
+            context.getString(R.string.notify_no_access, ALLOW_LISTENER)
+        else -> null
+    }
+
+    /** A made-up message to [account], to see that one gets as far as the driver. It names no chat, so it has no reply. */
+    fun test(account: String) {
+        val app = context.getString(R.string.app_name)
+        show(Incoming(account, chat = "", name = app, sender = app, group = false, type = "chat", text = context.getString(R.string.notify_test), time = System.currentTimeMillis()))
     }
 
     /** The driver swiped the conversation's notification away: only what comes after it is news. */
@@ -151,6 +173,8 @@ class Notifier(private val context: Context) {
         const val EXTRA_CHAT = "com.carlosrpg.whatsappauto.CHAT"
         const val EXTRA_ACCOUNT = "com.carlosrpg.whatsappauto.ACCOUNT"
         private const val MESSAGE_ID = 2
+        private const val QUICK_SETTINGS = "com.carlosrpg.cherry.quicksettings"
+        private const val ALLOW_LISTENER = "adb shell cmd notification allow_listener $QUICK_SETTINGS/.nav.QsNotificationListener"
         private const val MAX_LINES = 8
 
         /** A message in words: a picture or a voice message is named, with its caption when it has one. */

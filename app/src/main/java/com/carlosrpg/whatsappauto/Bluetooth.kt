@@ -7,6 +7,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +27,9 @@ class Bluetooth(private val context: Context) {
             if (intent.action != BluetoothDevice.ACTION_ACL_DISCONNECTED) return
             val gone = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)?.address ?: return
             _connected.value = _connected.value.filter { it.address != gone }
+            // A phone can hold two links to the car (the low energy one comes and goes): one ending says nothing of the
+            // other, so a look in a moment, not at the next check a minute away.
+            main.postDelayed(::refresh, RECHECK_MS)
         }
     }
 
@@ -55,4 +60,10 @@ class Bluetooth(private val context: Context) {
 
     /** Debug builds only (DebugReceiver): devices to pretend are connected, for an emulator without Bluetooth. */
     internal var fake: List<PairedDevice>? = null
+
+    private val main = Handler(Looper.getMainLooper())
+
+    private companion object {
+        const val RECHECK_MS = 3_000L
+    }
 }

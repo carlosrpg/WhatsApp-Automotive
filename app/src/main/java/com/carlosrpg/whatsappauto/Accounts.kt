@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 /**
  * One person's WhatsApp, tied to the Bluetooth device that unlocks it. The tie is made once and never changes:
@@ -14,7 +15,8 @@ import org.json.JSONObject
  * @property id also the name of the account's own browser storage: no account can reach another's.
  * @property linked WhatsApp was signed in the last time it was opened.
  * @property lastAlive when it was last seen signed in, in ms; what [keepAliveDue] goes by.
- * @property hereSince when its phone came into the car, in ms, and [hereLast] when it was last seen there.
+ * @property hereSince when its phone came into the car, and [hereLast] when it was last seen there: in ms since the car
+ *   started (`SystemClock.elapsedRealtime`), never by the time of day, which on a car can be wrong, and can jump.
  */
 data class Account(
     val id: String,
@@ -29,8 +31,8 @@ data class Account(
     /** Its phone is here at [now]: still the same pairing after a short gap, such as a blink of the link or this app starting again. */
     fun here(now: Long) = copy(hereSince = if (now - hereLast in 0..STAY_GAP_MS) hereSince else now, hereLast = now)
 
-    /** A message sent at [time] came while its phone was in the car; what came while the driver was away never shows. */
-    fun cameWhileHere(time: Long) = hereSince > 0 && time >= hereSince - CLOCK_SLACK_MS
+    /** A message [age] ms old at [now] came while its phone was in the car; what came while the driver was away never shows. */
+    fun cameWhileHere(age: Long, now: Long) = hereSince > 0 && age <= now - hereSince + CLOCK_SLACK_MS
 }
 
 class Accounts(context: Context) {
@@ -47,7 +49,13 @@ class Accounts(context: Context) {
         prefs.edit().putBoolean("car_layout", on).apply()
     }
 
-    fun add(account: Account) = save(_list.value + account)
+    /** The id the next person added will get: kept until then, so the page opened ahead for it finds its files again. */
+    fun nextId(): String = prefs.getString("next", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("next", it).apply() }
+
+    fun add(account: Account) {
+        save(_list.value + account)
+        prefs.edit().remove("next").apply()
+    }
     fun remove(id: String) = save(_list.value.filter { it.id != id })
     fun update(id: String, change: (Account) -> Account) = save(_list.value.map { if (it.id == id) change(it) else it })
 
@@ -87,7 +95,7 @@ internal fun keepAliveDue(accounts: List<Account>, connected: Set<String>, now: 
 /** Away this long or less is a blink of the link, or this app restarted, not the driver leaving with the phone. */
 internal const val STAY_GAP_MS = 2 * 60_000L
 
-/** WhatsApp's clock against the car's. */
+/** A message's time is told in whole seconds, and it is a moment on its way. */
 internal const val CLOCK_SLACK_MS = 30_000L
 
 internal const val KEEP_ALIVE_MS = 12 * 60 * 60_000L

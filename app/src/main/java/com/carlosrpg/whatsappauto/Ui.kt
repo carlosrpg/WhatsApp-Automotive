@@ -135,7 +135,7 @@ fun Tile(title: String, subtitle: String? = null, selected: Boolean = false, onC
         leading()
         Column(Modifier.weight(1f)) {
             Label(title, 23.sp, weight = FontWeight.SemiBold, lines = 1)
-            if (subtitle != null) Label(subtitle, 18.sp, Ui.Muted, lines = 2)
+            if (subtitle != null) Label(subtitle, 18.sp, Ui.Muted, lines = 4)
         }
         trailing()
     }
