@@ -58,9 +58,15 @@ class WaSession(private val context: Context, val account: String, private val o
     /** WhatsApp modules the page script looked for and did not find, for the status screen. */
     var missing = ""
         private set
+    /** By how many seconds the car's clock is ahead of WhatsApp's, as last told; for the status screen. */
+    var clockAhead = 0L
+    /** When this page last began to load, in ms since the car started. */
+    var opened = SystemClock.elapsedRealtime()
+        private set
 
     private var port: WebExtension.Port? = null
     private var closed = false
+    private var watched = false
     private var retryMs = FIRST_RETRY_MS
     private var nextId = 0
     private val pending = HashMap<Int, CancellableContinuation<JSONObject?>>()
@@ -156,12 +162,21 @@ class WaSession(private val context: Context, val account: String, private val o
 
     /** Whether someone is looking at this page. WhatsApp must not think so otherwise: the phone would fall silent. */
     fun watched(yes: Boolean) {
-        gecko.setActive(yes)
+        watched = yes
         gecko.setFocused(yes)
+        pace()
     }
+
+    /**
+     * A page nobody looks at is given little to do, which is right once it is up and makes it half as slow again
+     * to load (measured on WhatsApp's own page): while it loads it runs at full pace, looked at or not.
+     */
+    private fun pace() = gecko.setActive(watched || _state.value == PageState.LOADING || _state.value == PageState.OFFLINE)
 
     private fun load() {
         if (_state.value != PageState.OFFLINE) _state.value = PageState.LOADING
+        opened = SystemClock.elapsedRealtime()
+        pace()
         gecko.loadUri(BuildConfig.WHATSAPP_URL)
     }
 
@@ -170,6 +185,7 @@ class WaSession(private val context: Context, val account: String, private val o
         Log.w(TAG, "page $what: loading it again")
         dropPort()
         _state.value = PageState.LOADING
+        pace()
         main.post { if (!closed) { if (gecko.isOpen) load() else open() } }
     }
 
@@ -214,6 +230,8 @@ class WaSession(private val context: Context, val account: String, private val o
                     "login" -> PageState.LOGIN
                     else -> PageState.LOADING
                 }
+                pace()
+                Log.i(TAG, "${_state.value}, ${SystemClock.elapsedRealtime() - opened} ms after the page began to load")
             }
             "box" -> {
                 boxTouched = SystemClock.uptimeMillis()
@@ -248,7 +266,14 @@ class WaSession(private val context: Context, val account: String, private val o
         return reply.optJSONObject("result") ?: JSONObject()
     }
 
-    fun restart() = revive("did not answer")
+    fun restart(why: String = "did not answer") = revive(why)
+
+    /** The net is back. */
+    fun online() {
+        if (closed || _state.value != PageState.OFFLINE) return
+        main.removeCallbacks(reload)
+        load()
+    }
 
     // Last, so that everything above exists: with the extension already in, the page starts right here.
     init { open() }

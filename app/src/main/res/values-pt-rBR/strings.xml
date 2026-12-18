@@ -37,8 +37,12 @@
     <string name="car_layout_hint">Textos e botões maiores, uma coisa por vez. Desligue se o WhatsApp ficar estranho depois de uma atualização.</string>
     <string name="on">Ligado</string>
     <string name="off">Desligado</string>
-    <string name="quicksettings_yes">Mostra as novas mensagens sobre qualquer app e aceita respostas por voz.</string>
+    <string name="notify_title">Novas mensagens</string>
+    <string name="notify_ok">O QuickSettings as mostra sobre qualquer app e aceita respostas por voz. Toque para testar.</string>
     <string name="quicksettings_no">Instale ou atualize o QuickSettings para ver as novas mensagens sobre qualquer app.</string>
+    <string name="notify_no_access">O QuickSettings ainda não pode ler notificações, então não mostra nenhuma. De um computador: %1$s</string>
+    <string name="notify_blocked">O Android está bloqueando as notificações deste app.</string>
+    <string name="notify_test">Isto é um teste. Uma nova mensagem aparece assim.</string>
 
     <string name="opening">Abrindo o WhatsApp…</string>
     <string name="offline">Sem internet. Tentando de novo…</string>

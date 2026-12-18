@@ -7,14 +7,14 @@ import vm from "node:vm";
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 /** A page with the stand-in's script loaded, then car.js; [ask] sends it a command as the app would. */
-function page({ without = [] } = {}) {
+function page({ without = [], signedIn = true } = {}) {
     const listeners = {};
     const out = [];
     const element = () => ({ attrs: {}, style: {}, innerHTML: "", setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; }, removeAttribute(k) { delete this.attrs[k]; }, querySelector: () => null, addEventListener() { } });
     const side = element();
     const document = {
         documentElement: element(), head: element(), createElement: element,
-        getElementById: (id) => (id === "side" ? side : null), querySelector: () => null,
+        getElementById: (id) => (id === "side" && signedIn ? side : null), querySelector: () => null,
         addEventListener: (n, f) => (listeners[n] ||= []).push(f),
         dispatchEvent: (e) => { if (e.type === "car-out") out.push(JSON.parse(e.detail)); (listeners[e.type] || []).forEach((f) => f(e)); },
     };
@@ -24,9 +24,11 @@ function page({ without = [] } = {}) {
         MutationObserver: class { observe() { } }, CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o.detail; } }, KeyboardEvent: class { constructor(type) { this.type = type; } } };
     context.window = context;
     vm.createContext(context);
+    // Time can be made to pass: later(ms).
+    vm.runInContext("{ const real = Date.now.bind(Date); let passed = 0; Date.now = () => real() + passed; globalThis.later = (ms) => { passed += ms; }; }", context);
     document.querySelector = (s) => (s === "#app > div" ? { ...quiet, querySelector: () => null } : null);
     vm.runInContext(read("fake-whatsapp/index.html").match(/<script>([\s\S]*)<\/script>/)[1].replace("else setTimeout(() => fake.signIn(), 300)", "else fake.loaded = true"), context);
-    document.querySelector = () => null;
+    document.querySelector = (s) => (s === "canvas" && !signedIn ? quiet : null); // the code to scan
     without.forEach((m) => delete context.fake.modules[m]);
     vm.runInContext(read("../app/src/main/assets/extension/car.js"), context);
     let id = 0;
@@ -36,7 +38,7 @@ function page({ without = [] } = {}) {
         for (let i = 0; i < 200; i++) { const r = out.find((m) => m.event === "reply" && m.id === mine); if (r) return r; await new Promise((f) => setTimeout(f, 5)); }
         throw new Error("no reply to " + cmd);
     };
-    return { fake: context.fake, out, ask, settle: () => new Promise((f) => setTimeout(f, 40)) };
+    return { fake: context.fake, out, ask, settle: () => new Promise((f) => setTimeout(f, 40)), later: context.later, signIn() { signedIn = true; } };
 }
 
 const names = (r) => Array.from(r.result.found, (f) => f.name);
@@ -154,7 +156,48 @@ test("lists what is unread and would have been announced, however it got lost", 
     p.fake.receive("joao", "", { type: "e2e_notification" });
     p.fake.chats.mariana.locked = true;
     p.fake.receive("mariana", "behind the chat lock");
-    const r = await p.ask("unread", { since: now - 1000 });
+    const r = await p.ask("unread", { maxAge: 1000 });
     assert.deepEqual(Array.from(r.result.messages, (m) => m.text), ["oi", "jantar?"]);
     assert.ok(r.result.messages.every((m) => m.id));
+    // One chat that cannot be read does not hide the others.
+    p.fake.chats.family.msgs.getModelsArray = () => { throw new Error("changed"); };
+    assert.deepEqual(Array.from((await p.ask("unread", { maxAge: 1000 })).result.messages, (m) => m.text), ["oi"]);
+});
+
+test("goes by WhatsApp's clock, not the car's", async () => {
+    const p = page();
+    await p.ask("hello");
+    p.fake.clockAhead(3600); // the car an hour ahead: what is sent now carries a time an hour back
+    p.fake.receive("ana", "oi");
+    await p.settle();
+    assert.ok(p.out.find((m) => m.event === "message").age < 5);
+    const r = await p.ask("unread", { maxAge: 60 });
+    assert.equal(r.result.messages.length, 1);
+    assert.ok(Math.abs(r.result.now - (Date.now() / 1000 - 3600)) < 5);
+});
+
+test("WhatsApp's rules failing silences the muted and nobody else", async () => {
+    const p = page();
+    await p.ask("hello");
+    p.fake.modules.WAWebNotificationHelpers.isMutedAndNotMentioned = () => { throw new Error("changed"); };
+    p.fake.receive("ana", "oi");
+    p.fake.receive("work", "chatter");
+    await p.settle();
+    assert.deepEqual(p.out.filter((m) => m.event === "message").map((m) => m.text), ["oi"]);
+    assert.deepEqual(p.out.filter((m) => m.event === "quiet").map((m) => m.why), ["muted"]);
+});
+
+test("a sign-in made just now announces nothing until its mutes have had time to come", async () => {
+    const p = page({ signedIn: false });
+    await p.ask("hello");
+    assert.equal(p.out.find((m) => m.event === "state").state, "login");
+    p.signIn();
+    await p.ask("hello");
+    p.fake.receive("ana", "oi");
+    await p.settle();
+    assert.equal(p.out.filter((m) => m.event === "message").length, 0);
+    assert.equal(p.out.find((m) => m.event === "quiet").why, "settling");
+    assert.equal((await p.ask("unread", { maxAge: 600 })).result.messages.length, 0);
+    p.later(91_000);
+    assert.deepEqual(Array.from((await p.ask("unread", { maxAge: 600 })).result.messages, (m) => m.text), ["oi"]);
 });

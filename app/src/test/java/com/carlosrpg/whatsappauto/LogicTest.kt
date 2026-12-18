@@ -36,12 +36,21 @@ class LogicTest {
     @Test fun onlyWhatCameWhileThePhoneWasHereShows() {
         val start = 100 * STAY_GAP_MS
         val came = account("ana", "AA").here(start)
-        assertTrue(came.cameWhileHere(start + 1))
-        assertTrue(came.cameWhileHere(start - CLOCK_SLACK_MS)) // the clocks differ a little
-        assertFalse(came.cameWhileHere(start - CLOCK_SLACK_MS - 1))
-        assertFalse(account("ana", "AA").cameWhileHere(start)) // never here
+        val now = start + 60_000
+        assertTrue(came.cameWhileHere(age = 0, now))
+        assertTrue(came.cameWhileHere(age = 60_000 + CLOCK_SLACK_MS, now)) // its time is told roughly
+        assertFalse(came.cameWhileHere(age = 60_000 + CLOCK_SLACK_MS + 1, now))
+        assertFalse(account("ana", "AA").cameWhileHere(age = 0, now)) // never here
         // Back after the driver left with the phone: what came meanwhile stays out.
-        assertFalse(came.here(start + 5 * STAY_GAP_MS).cameWhileHere(start + 2 * STAY_GAP_MS))
+        val back = start + 5 * STAY_GAP_MS
+        assertFalse(came.here(back).cameWhileHere(age = 3 * STAY_GAP_MS, back))
+    }
+
+    @Test fun aCarStartedAgainIsANewDrive() {
+        // The count of ms since the car started begins anew: nothing is held to be here since before that.
+        val came = account("ana", "AA").here(50 * STAY_GAP_MS).here(1_000)
+        assertEquals(1_000, came.hereSince)
+        assertFalse(came.cameWhileHere(age = 10 * STAY_GAP_MS, now = 2_000))
     }
 
     @Test fun readsTheLinksAssistantsSend() {

@@ -12,7 +12,8 @@ apps is at the account owner's risk.
 
 - **Setup.** Before WhatsApp opens, the person picks their phone among the ones connected right now and gives a name.
   The tie cannot be changed later: another phone means removing the account and linking again. Then they scan
-  WhatsApp's code (or use WhatsApp's "log in with phone number").
+  WhatsApp's code (or use WhatsApp's "log in with phone number"). WhatsApp loads behind the setup page, so the code is
+  up by the time they are done with it.
 - **Lock.** When the phone leaves, the chat screen and the notifications are gone at once, and the page is closed a
   minute later. Several people can have an account; each has browser storage of its own.
 - **Car layout.** Everything 1.6 times its desktop size, dark, one pane at a time, with a bar at the bottom of a conversation: back,
@@ -20,14 +21,21 @@ apps is at the account owner's risk.
 - **Always on.** A service runs from boot, with the screen closed too, and Android restarts it if it is killed. Nothing
   that arrives while the car is on and the phone is connected is lost on the way: once a minute, and whenever a page or
   the phone comes back, whatever is unread since the phone connected and has no notification gets one (not what was
-  swiped away or seen on screen). What arrived before it connected, or while the driver was away with it, only shows
+  swiped away or arrived in the conversation open on screen; the chat list does get one). Ages are told by WhatsApp's
+  own clock and the time since the car started, never by the car's time of day, which can be wrong. What arrived before it connected, or while the driver was away with it, only shows
   as unread; a gap of up to 2 minutes is a blink of the link and counts as connected. Messages to a connected account become Android message notifications
   (conversation style, reply, mark as read), by WhatsApp's own rules: a muted or archived chat is silent, except that in a
   group a mention of you or an answer to you gets through. Locked chats, channels and status updates are always silent.
+  For a minute and a half after a new sign-in nothing is announced: the chats arrive before their mutes.
 - **Staying signed in.** An account not seen for 12 hours is opened silently for a minute, so WhatsApp does not drop the
   linked device. Nothing of it is announced. Open pages are checked every minute and reloaded if they hang.
+- **Opening.** The browser starts with the app's process, a page loads at full pace even with nobody looking, and one
+  that found no internet tries again the moment it is back.
 - **QuickSettings** shows the notifications as a card over any app and takes spoken replies; its assistant can list,
-  read and send messages. The car's own screen does not show notifications.
+  read and send messages. The car's own screen does not show notifications, so without
+  QuickSettings, or without its notification access (one adb command, in its README), nothing shows: the chat list
+  then says so. *People › New messages* sends a test one; under it are the page's state, how far the car's clock is
+  off, and what became of the last messages (notified, on screen, muted, old…), never a word of them.
 
 ## Install on the car
 
@@ -86,5 +94,7 @@ adb shell am broadcast --user 10 -n com.carlosrpg.whatsappauto/.DebugReceiver --
 curl -d "fake.receive('ana','oi')" localhost:8099/run
 ```
 
-`tools/page-eval.mjs` runs an expression in the page of a debug build. Signing reads `RELEASE_STORE_FILE`,
+`tools/page-eval.mjs` runs an expression in the page of a debug build, after
+`adb forward tcp:6080 localabstract:com.carlosrpg.whatsappauto/firefox-debugger-socket`. WhatsApp's own page has its
+modules loaded before anyone signs in, so their functions can be read without an account. Signing reads `RELEASE_STORE_FILE`,
 `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`; use QuickSettings' key.

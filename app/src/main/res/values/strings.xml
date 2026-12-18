@@ -38,9 +38,12 @@
     <string name="car_layout_hint">Larger text and buttons, one thing at a time. Turn off if WhatsApp looks wrong after an update.</string>
     <string name="on">On</string>
     <string name="off">Off</string>
-    <string name="quicksettings" translatable="false">QuickSettings</string>
-    <string name="quicksettings_yes">Shows new messages over any app and takes spoken replies.</string>
+    <string name="notify_title">New messages</string>
+    <string name="notify_ok">QuickSettings shows them over any app and takes spoken replies. Tap to try one.</string>
     <string name="quicksettings_no">Install or update QuickSettings to see new messages over any app.</string>
+    <string name="notify_no_access">QuickSettings may not read notifications yet, so it shows none. From a computer: %1$s</string>
+    <string name="notify_blocked">Android is set to block this app’s notifications.</string>
+    <string name="notify_test">This is a test. A new message shows like this.</string>
 
     <string name="opening">Opening WhatsApp…</string>
     <string name="offline">No internet. Trying again…</string>

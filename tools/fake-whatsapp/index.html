@@ -56,7 +56,8 @@ class Collection extends Model {
     add(m) { this.items.push(m); this.fire("add", m); }
 }
 const wid = (s) => ({ _serialized: s, toString: () => s });
-const now = () => Math.floor(Date.now() / 1000);
+let ahead = 0; // how many seconds this device's clock is ahead of WhatsApp's, which a message's time goes by
+const now = () => Math.floor(Date.now() / 1000) - ahead;
 const Chat = new Collection(), Contact = new Collection(), Msg = new Collection();
 const ME = "550000000000@c.us";
 function person(id, name, pushname) { const c = { id: wid(id), name, pushname }; Contact.items.push(c); return c; }
@@ -83,6 +84,7 @@ for (let i = 0; i < 14; i++) chat(`55119660000${10 + i}@c.us`, "Contact " + (i +
 const sent = [];
 const modules = {
     WAWebCollections: { Chat, Contact, Msg },
+    WATimeUtils: { unixTime: now },
     WAWebWidFactory: { createWid: wid },
     WAWebFindChatAction: { findOrCreateLatestChat: async (w) => ({ chat: Chat.get(w) || chat(w._serialized, w._serialized.split("@")[0]) }) },
     WAWebQueryExistsJob: { queryWidExists: async (w) => (w._serialized.startsWith("5511") ? { wid: w } : null) },
@@ -138,6 +140,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") open(null)
 const fake = window.fake = {
     loaded: false, sent, modules, message, open, chats: { ana, mariana, joao, family, work },
     signIn() { this.loaded = true; frame(); },
+    clockAhead(seconds) { ahead = seconds; },
     logIn() { root.innerHTML = '<div class="login"><h2>Scan to log in</h2><canvas width="228" height="228" style="background:#111"></canvas></div>'; },
     /** A message as it arrives: "ana", text, sender for a group. */
     receive(who, text, o = {}) { const c = this.chats[who]; return message(c, text, Object.assign(c.id._serialized.endsWith("@g.us") ? { author: wid("5511933333333@c.us") } : {}, o)); },
