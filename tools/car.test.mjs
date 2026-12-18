@@ -19,7 +19,7 @@ function page({ without = [], signedIn = true } = {}) {
         dispatchEvent: (e) => { if (e.type === "car-out") out.push(JSON.parse(e.detail)); (listeners[e.type] || []).forEach((f) => f(e)); },
     };
     const quiet = element();
-    const context = { document, console, URLSearchParams, location: { search: "?test", protocol: "test:" }, innerWidth: 700, __test: true,
+    const context = { document, console, URLSearchParams, btoa, AbortController, location: { search: "?test", protocol: "test:" }, innerWidth: 700, __test: true,
         setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)).unref?.(), setInterval() { }, addEventListener() { },
         MutationObserver: class { observe() { } }, CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o.detail; } }, KeyboardEvent: class { constructor(type) { this.type = type; } } };
     context.window = context;
@@ -200,4 +200,15 @@ test("a sign-in made just now announces nothing until its mutes have had time to
     assert.equal((await p.ask("unread", { maxAge: 600 })).result.messages.length, 0);
     p.later(91_000);
     assert.deepEqual(Array.from((await p.ask("unread", { maxAge: 600 })).result.messages, (m) => m.text), ["oi"]);
+});
+
+test("hands over a voice message's sound, and only a voice message's", async () => {
+    const p = page();
+    const voice = p.fake.receive("ana", "", { type: "ptt", mediaKey: "k", mimetype: "audio/wav" });
+    const text = p.fake.receive("ana", "oi");
+    const r = await p.ask("voice", { chat: "5511911111111@c.us", message: voice.id._serialized });
+    assert.equal(r.result.mime, "audio/wav");
+    assert.equal(Buffer.from(r.result.audio, "base64").subarray(0, 4).toString(), "RIFF");
+    assert.equal((await p.ask("voice", { chat: "5511911111111@c.us", message: text.id._serialized })).error, "no_voice");
+    assert.equal((await p.ask("voice", { chat: "5511922222222@c.us", message: voice.id._serialized })).error, "no_voice"); // another chat's
 });

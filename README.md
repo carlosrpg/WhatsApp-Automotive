@@ -32,7 +32,7 @@ apps is at the account owner's risk.
 - **Opening.** The browser starts with the app's process, a page loads at full pace even with nobody looking, and one
   that found no internet tries again the moment it is back.
 - **QuickSettings** shows the notifications as a card over any app and takes spoken replies; its assistant can list,
-  read and send messages. The car's own screen does not show notifications, so without
+  read and send messages, and play voice messages. The car's own screen does not show notifications, so without
   QuickSettings, or without its notification access (one adb command, in its README), nothing shows: the chat list
   then says so. *People › New messages* sends a test one; under it are the page's state, how far the car's clock is
   off, and what became of the last messages (notified, on screen, muted, old…), never a word of them.

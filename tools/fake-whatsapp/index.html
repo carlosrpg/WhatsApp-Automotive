@@ -67,6 +67,13 @@ function chat(id, name, extra) {
     Chat.items.push(c);
     return c;
 }
+function tone(rate = 8000, hz = 440) {
+    const b = new DataView(new ArrayBuffer(44 + rate * 2)), w = (o, s) => [...s].forEach((ch, i) => b.setUint8(o + i, ch.charCodeAt(0)));
+    w(0, "RIFF"); b.setUint32(4, 36 + rate * 2, true); w(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+    b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, "data"); b.setUint32(40, rate * 2, true);
+    for (let i = 0; i < rate; i++) b.setInt16(44 + 2 * i, Math.sin(2 * Math.PI * hz * i / rate) * 8000, true);
+    return b.buffer;
+}
 let n = 0;
 function message(c, text, o = {}) {
     const m = new Model(Object.assign({ id: { _serialized: "m" + ++n, remote: c.id, fromMe: !!o.mine }, from: c.id, type: "chat", body: text, t: now(), isNewMsg: true }, o));
@@ -89,6 +96,8 @@ const modules = {
     WAWebFindChatAction: { findOrCreateLatestChat: async (w) => ({ chat: Chat.get(w) || chat(w._serialized, w._serialized.split("@")[0]) }) },
     WAWebQueryExistsJob: { queryWidExists: async (w) => (w._serialized.startsWith("5511") ? { wid: w } : null) },
     WAWebChatLoadMessages: { loadEarlierMsgs: async () => [] },
+    // A voice message's sound: a second of a tone, as a WAV.
+    WAWebDownloadManager: { downloadManager: { downloadAndMaybeDecrypt: async ({ mediaKey }) => (mediaKey ? tone() : Promise.reject(new Error("no media key"))) } },
     WAWebContactProfilePicThumbBridge: { requestProfilePicFromServer: async () => null },
     WAWebUpdateUnreadChatAction: { sendSeen: async ({ chat }) => { chat.unreadCount = 0; chat.fire("change:unreadCount", chat); Chat.fire("change:unreadCount", chat); draw(); } },
     WAWebCmd: { Cmd: { openChatBottom: async ({ chat }) => open(chat), closeActiveChat: () => open(null) } },

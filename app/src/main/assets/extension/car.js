@@ -76,6 +76,9 @@
     const SPOKEN = new Set(["chat", "image", "video", "gif", "ptt", "audio", "document", "sticker", "location",
         "vcard", "multi_vcard", "poll_creation"]);
 
+    const VOICE = new Set(["ptt", "audio"]);
+    const MAX_VOICE_BYTES = 500 * 1024;
+
     function messageOf(msg) {
         const chat = store().Chat.get(msg.id.remote);
         const group = /@g\.us$/.test(idOf(msg.id.remote));
@@ -374,6 +377,25 @@
                 } catch (e) { return []; }
             }));
             return { messages: each.flat().sort((a, b) => a.time - b.time), now: now() };
+        },
+
+        /** A voice message's sound, as base64, for the car to play. */
+        async voice({ chat, message }) {
+            const c = await chatOf(chat);
+            if (!c) throw new Error("no_chat");
+            const msg = store().Msg.get(message) || (await lastOf(c, 20, (m) => idOf(m.id) === message))[0];
+            if (!msg || !VOICE.has(msg.type) || idOf(msg.id.remote) !== idOf(c.id)) throw new Error("no_voice");
+            const dm = mod("WAWebDownloadManager");
+            if (!dm) throw new Error("no_download");
+            const data = new Uint8Array(await dm.downloadManager.downloadAndMaybeDecrypt({
+                directPath: msg.directPath, encFilehash: msg.encFilehash, filehash: msg.filehash, mediaKey: msg.mediaKey,
+                mediaKeyTimestamp: msg.mediaKeyTimestamp, type: msg.type, signal: new AbortController().signal,
+            }));
+            // shortcut: the answer crosses a binder call (about 1 MB at most), so a voice message over a few minutes is refused; hand a file over if that matters.
+            if (data.length > MAX_VOICE_BYTES) throw new Error("too_long");
+            let s = "";
+            for (let i = 0; i < data.length; i += 0x8000) s += String.fromCharCode.apply(null, data.subarray(i, i + 0x8000));
+            return { audio: btoa(s), mime: msg.mimetype || "audio/ogg" };
         },
 
         async send({ chat, text }) {

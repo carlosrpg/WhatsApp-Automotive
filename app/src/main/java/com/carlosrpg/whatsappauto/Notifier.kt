@@ -131,7 +131,11 @@ class Notifier(private val context: Context) {
         lines.forEach { line ->
             val person = Person.Builder().setName(line.sender.ifEmpty { line.name }).setKey(line.sender)
             if (!line.group && picture != null) person.setIcon(Icon.createWithBitmap(picture))
-            style.addMessage(Notification.MessagingStyle.Message(describe(context, line.type, line.text), line.time, person.build()))
+            // Its type and id ride along, so QuickSettings can play a voice message.
+            style.addMessage(Notification.MessagingStyle.Message(describe(context, line.type, line.text), line.time, person.build()).apply {
+                extras.putString(EXTRA_TYPE, line.type)
+                extras.putString(EXTRA_ID, line.id)
+            })
         }
         val builder = Notification.Builder(context, MESSAGES)
             .setSmallIcon(R.drawable.ic_chat).setColor(0xFF3DDC97.toInt()).setCategory(Notification.CATEGORY_MESSAGE)
@@ -172,6 +176,8 @@ class Notifier(private val context: Context) {
         /** The conversation and account of a message notification, for QuickSettings. */
         const val EXTRA_CHAT = "com.carlosrpg.whatsappauto.CHAT"
         const val EXTRA_ACCOUNT = "com.carlosrpg.whatsappauto.ACCOUNT"
+        const val EXTRA_TYPE = "com.carlosrpg.whatsappauto.TYPE"
+        const val EXTRA_ID = "com.carlosrpg.whatsappauto.ID"
         private const val MESSAGE_ID = 2
         private const val QUICK_SETTINGS = "com.carlosrpg.cherry.quicksettings"
         private const val ALLOW_LISTENER = "adb shell cmd notification allow_listener $QUICK_SETTINGS/.nav.QsNotificationListener"

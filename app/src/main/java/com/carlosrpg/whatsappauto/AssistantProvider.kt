@@ -66,7 +66,7 @@ class AssistantProvider : ContentProvider() {
             val list = result.getJSONArray("messages")
             for (i in 0 until list.length()) list.getJSONObject(i).let { it.put("text", Notifier.describe(app, it.optString("type"), it.optString("text"))) }
         }
-        "chats", "find", "read" -> app.hub.ask(method, a)
+        "chats", "find", "read", "voice" -> app.hub.ask(method, a)
         else -> throw WaException("unknown_method")
     }
 
