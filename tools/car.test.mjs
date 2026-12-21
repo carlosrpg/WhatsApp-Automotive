@@ -228,3 +228,39 @@ test("hands over a voice message's sound, and only a voice message's", async () 
     assert.equal((await p.ask("voice", { chat: "5511911111111@c.us", message: text.id._serialized })).error, "no_voice");
     assert.equal((await p.ask("voice", { chat: "5511922222222@c.us", message: voice.id._serialized })).error, "no_voice"); // another chat's
 });
+
+test("hands a voice message to the app to play, and says when it moves or stops", async () => {
+    const src = read("../app/src/main/assets/extension/car.js");
+    const out = [];
+    class HTMLMediaElement {
+        constructor() { this.on = {}; this.paused = true; this.muted = false; this.currentTime = 0; this.playbackRate = 1; this.src = "blob:one"; }
+        addEventListener(n, f) { this.on[n] = f; }
+        play() { this.paused = false; return "played"; }
+    }
+    class HTMLAudioElement extends HTMLMediaElement { }
+    let fetched = 0, refuse = false;
+    const fetch = async () => { if (refuse) throw new Error("no"); fetched++; return { arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }; };
+    const hook = src.slice(src.indexOf('if (typeof HTMLAudioElement !== "undefined") {'), src.indexOf("// WhatsApp puts the cursor in a text box by itself"));
+    vm.runInNewContext(hook, { HTMLMediaElement, HTMLAudioElement, fetch, btoa, Uint8Array, post: (m) => out.push({ ...m }) });
+    const wait = () => new Promise((f) => setTimeout(f, 10));
+    const a = new HTMLAudioElement();
+    assert.equal(a.play(), "played");
+    await wait();
+    assert.equal(a.muted, true);
+    assert.deepEqual(out.map((m) => m.what), ["load", "play"]);
+    assert.equal(out[0].audio, "AQID");
+    // Sought, then played faster: the app follows; the sound is not sent twice.
+    a.currentTime = 4; a.on.seeked({ target: a });
+    a.playbackRate = 1.5; a.on.ratechange({ target: a });
+    assert.deepEqual(out.slice(2).map((m) => [m.at, m.rate]), [[4, 1], [4, 1.5]]);
+    a.paused = true; a.on.pause({ target: a });
+    assert.equal(out.at(-1).what, "stop");
+    a.play(); await wait();
+    assert.equal(fetched, 1);
+    // A video stays the page's own, and a sound that can't be fetched plays in the page as before.
+    const v = new HTMLMediaElement(); v.play(); await wait();
+    assert.equal(v.muted, false);
+    refuse = true;
+    const b = new HTMLAudioElement(); b.src = "blob:two"; b.play(); await wait();
+    assert.equal(b.muted, false);
+});

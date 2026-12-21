@@ -215,6 +215,48 @@
     document.addEventListener("click", (e) => {
         if (e.target.closest && e.target.closest("#pane-side [role=listitem], #pane-side [role=row]") && document.getElementById("main")) setTimeout(() => setView("chat"), 80);
     }, true);
+    // The engine under this page plays everything on the car's media channel, and without asking for the sound's turn
+    // (audio focus), which leaves it barely audible; asking would stop the music, and lowering the music lowers that
+    // whole channel, this page's sound with it. So a voice message is handed to the app, which plays it where the
+    // navigation's voice plays, the music lowered under it: the page's own element plays on, silenced, and keeps the
+    // bar, the speed button and the seeking. WhatsApp plays from elements that are not in the page, so no event of
+    // theirs reaches the document: play() itself tells. If the sound can't be handed over, the element plays as before.
+    if (typeof HTMLAudioElement !== "undefined") {
+        let current = null, sent = "";
+        const tell = (el) => post({ event: "voice", what: "play", src: el.currentSrc || el.src, at: el.currentTime, rate: el.playbackRate });
+        const stopped = (e) => { if (current === e.target) { current = null; post({ event: "voice", what: "stop" }); } };
+        const moved = (e) => { if (current === e.target && !e.target.paused) tell(e.target); };
+        const take = async (el) => {
+            const src = el.currentSrc || el.src;
+            if (!src) return;
+            if (!el.carHeard) {
+                el.carHeard = true;
+                for (const end of ["pause", "ended", "error", "emptied"]) el.addEventListener(end, stopped);
+                for (const change of ["seeked", "ratechange"]) el.addEventListener(change, moved);
+            }
+            try {
+                el.muted = true;
+                current = el;
+                await null; // play() itself runs first
+                if (sent !== src) {
+                    const data = new Uint8Array(await (await fetch(src)).arrayBuffer());
+                    let bytes = "";
+                    for (let i = 0; i < data.length; i += 0x8000) bytes += String.fromCharCode.apply(null, data.subarray(i, i + 0x8000));
+                    post({ event: "voice", what: "load", src, audio: btoa(bytes) });
+                    sent = src;
+                }
+                if (current === el && !el.paused) tell(el);
+            } catch (e) {
+                if (current === el) current = null;
+                el.muted = false;
+            }
+        };
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+            if (this instanceof HTMLAudioElement) take(this);
+            return play.apply(this, arguments);
+        };
+    }
     // WhatsApp puts the cursor in a text box by itself, with every chat and panel it opens, and the keyboard would then
     // cover half of it: the app shows the keyboard only after a touch on a box, or on the row it is in. The cursor itself
     // is left alone: taken away, WhatsApp puts it back at once, for ever.
