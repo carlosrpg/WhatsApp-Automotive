@@ -244,6 +244,8 @@ class Hub(private val app: App) {
         val account = app.accounts.list.value.firstOrNull { it.id == session.account } ?: return
         when (msg.optString("event")) {
             "state" -> {
+                // A page that loads anew plays nothing, whatever it was playing.
+                app.sound.stop(session.account)
                 if (isUnlocked(account)) note("page: ${session.state.value}")
                 when (session.state.value) {
                     PageState.READY -> {
@@ -261,6 +263,7 @@ class Hub(private val app: App) {
             "message" -> arrived(Incoming.of(account.id, msg))
             // Kept back by the page itself: muted, old, in a locked chat, or its sign-in is still settling.
             "quiet" -> if (isUnlocked(account)) note("message: ${msg.optString("why")}")
+            "voice" -> app.sound.voice(session.account, msg)
             "me" -> app.faces.update(account.id, msg.optString("picture"))
             "picture" -> if (isUnlocked(account)) app.notifier.picture(account.id, msg.optString("chat"), msg.optString("picture"))
             "read" -> app.notifier.clear(account.id, msg.optString("chat"))
