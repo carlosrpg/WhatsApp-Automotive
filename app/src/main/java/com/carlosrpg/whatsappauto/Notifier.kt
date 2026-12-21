@@ -26,20 +26,23 @@ data class Incoming(
     val id: String = "",
     /** How old it was when the page told of it, in ms, by WhatsApp's own clock. */
     val age: Long = 0,
+    /** From a group the person has muted: shown for a moment, never announced, with nothing to do about it. */
+    val silent: Boolean = false,
 ) {
     val key get() = chat.ifEmpty { name }
 
     companion object {
         fun of(account: String, m: JSONObject) = Incoming(
             account, m.optString("chat"), m.optString("name"), m.optString("sender"), m.optBoolean("group"), m.optString("type"),
-            m.optString("text"), m.optLong("time") * 1000, m.optString("id"), m.optLong("age") * 1000,
+            m.optString("text"), m.optLong("time") * 1000, m.optString("id"), m.optLong("age") * 1000, m.optBoolean("silent"),
         )
     }
 }
 
 /**
  * The messages as Android message notifications, one per conversation, in the form Android Auto asks of messaging
- * apps: a conversation style, a reply action that takes text, a mark-as-read action. The car's own screen does not
+ * apps: a conversation style, a reply action that takes text, a mark-as-read action, and one that mutes the
+ * conversation. The car's own screen does not
  * show them; QuickSettings reads them from here and does. Main thread only.
  */
 class Notifier(private val context: Context) {
@@ -61,7 +64,7 @@ class Notifier(private val context: Context) {
     fun accountOf(chat: String): String? = if (chat.isEmpty()) null else shown.keys.lastOrNull { it.second == chat }?.first
 
     /** The newest unread message: what "reply" means with nobody named. */
-    fun latest(): Incoming? = shown.values.mapNotNull { it.lastOrNull() }.filter { it.chat.isNotEmpty() }.maxByOrNull { it.time }
+    fun latest(): Incoming? = shown.values.mapNotNull { it.lastOrNull() }.filter { it.chat.isNotEmpty() && !it.silent }.maxByOrNull { it.time }
 
     /** False when there was nothing new to it: shown already, seen on screen or swiped away. */
     fun show(message: Incoming): Boolean {
@@ -141,14 +144,17 @@ class Notifier(private val context: Context) {
             .setSmallIcon(R.drawable.ic_chat).setColor(0xFF3DDC97.toInt()).setCategory(Notification.CATEGORY_MESSAGE)
             .setStyle(style).setWhen(last.time).setShowWhen(true).setAutoCancel(true).setOnlyAlertOnce(!alert)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .addExtras(Bundle().apply { putString(EXTRA_CHAT, last.chat); putString(EXTRA_ACCOUNT, last.account) })
+            .addExtras(Bundle().apply { putString(EXTRA_CHAT, last.chat); putString(EXTRA_ACCOUNT, last.account); putBoolean(EXTRA_SILENT, last.silent) })
         picture?.let { builder.setLargeIcon(it) }
         builder.setDeleteIntent(action(ActionReceiver.DISMISSED, last, mutable = false))
         if (last.chat.isNotEmpty()) {
-            val icon = Icon.createWithResource(context, R.drawable.ic_chat)
             builder.setContentIntent(
                 PendingIntent.getActivity(context, 0, MainActivity.open(context, last.account, last.chat), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             )
+        }
+        // A muted group's message is only shown: no buttons.
+        if (last.chat.isNotEmpty() && !last.silent) {
+            val icon = Icon.createWithResource(context, R.drawable.ic_chat)
             builder.addAction(
                 Notification.Action.Builder(icon, context.getString(R.string.reply), action(ActionReceiver.REPLY, last, mutable = true))
                     .addRemoteInput(RemoteInput.Builder(ActionReceiver.TEXT).setLabel(context.getString(R.string.reply)).build())
@@ -157,6 +163,10 @@ class Notifier(private val context: Context) {
             builder.addAction(
                 Notification.Action.Builder(icon, context.getString(R.string.mark_read), action(ActionReceiver.READ, last, mutable = false))
                     .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ).build()
+            )
+            builder.addAction(
+                Notification.Action.Builder(icon, context.getString(R.string.mute), action(ActionReceiver.MUTE, last, mutable = false))
+                    .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MUTE).build()
             )
         }
         manager.notify(tag(key), MESSAGE_ID, builder.build())
@@ -178,6 +188,7 @@ class Notifier(private val context: Context) {
         const val EXTRA_ACCOUNT = "com.carlosrpg.whatsappauto.ACCOUNT"
         const val EXTRA_TYPE = "com.carlosrpg.whatsappauto.TYPE"
         const val EXTRA_ID = "com.carlosrpg.whatsappauto.ID"
+        const val EXTRA_SILENT = "com.carlosrpg.whatsappauto.SILENT"
         private const val MESSAGE_ID = 2
         private const val QUICK_SETTINGS = "com.carlosrpg.cherry.quicksettings"
         private const val ALLOW_LISTENER = "adb shell cmd notification allow_listener $QUICK_SETTINGS/.nav.QsNotificationListener"

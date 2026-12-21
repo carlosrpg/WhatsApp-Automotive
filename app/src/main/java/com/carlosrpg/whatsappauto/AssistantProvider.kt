@@ -25,6 +25,7 @@ import org.json.JSONObject
  *   find {to}                        {found: [{id, name}]}
  *   send {chat, text} or {to, text}  {name, sent: true}, or {sent: false, found: [...]} when several people fit
  *   read {chat}                      {}
+ *   mute {chat, hours}               {name}: muted in WhatsApp itself, for eight hours unless told
  *
  * Every answer has ok; a failure has error: locked, not_linked, not_ready, no_answer, nobody, no_chat, ...
  */
@@ -66,7 +67,7 @@ class AssistantProvider : ContentProvider() {
             val list = result.getJSONArray("messages")
             for (i in 0 until list.length()) list.getJSONObject(i).let { it.put("text", Notifier.describe(app, it.optString("type"), it.optString("text"))) }
         }
-        "chats", "find", "read", "voice" -> app.hub.ask(method, a)
+        "chats", "find", "read", "mute", "voice" -> app.hub.ask(method, a)
         else -> throw WaException("unknown_method")
     }
 

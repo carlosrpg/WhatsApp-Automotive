@@ -57,7 +57,7 @@ test("announces what a person wrote, and nothing else", async () => {
     p.fake.receive("ana", "", { type: "e2e_notification" });
     p.fake.message(p.fake.chats.ana, "mine", { mine: true });
     await p.settle();
-    const got = p.out.filter((m) => m.event === "message");
+    const got = p.out.filter((m) => m.event === "message" && !m.silent);
     assert.deepEqual(got.map((m) => [m.name, m.sender, m.text, m.group]), [["Ana Souza", "Ana Souza", "oi", false], ["Família", "João Pereira", "jantar?", true], ["João Pereira", "João Pereira", "olha", false]]);
 });
 
@@ -82,12 +82,26 @@ test("a muted group stays silent, with WhatsApp's rules or without them, unless 
         p.fake.chats.family.archive = true;
         p.fake.receive("family", "archived");
         await p.settle();
-        assert.equal(p.out.filter((m) => m.event === "message").length, 0);
+        const told = () => p.out.filter((m) => m.event === "message");
+        // The muted group's message is told as silent, to be shown without a sound; the archived one not at all.
+        assert.deepEqual(told().map((m) => [m.text, m.silent]), [["chatter", true]]);
         // WhatsApp lets a mention through a muted group.
         p.fake.receive("work", "@you", { mentionsMe: true });
         await p.settle();
-        assert.equal(p.out.filter((m) => m.event === "message").length, without.length ? 0 : 1);
+        assert.equal(told().filter((m) => !m.silent).length, without.length ? 0 : 1);
     }
+});
+
+test("mutes a conversation for eight hours, and it then keeps quiet", async () => {
+    const p = page();
+    await p.ask("hello");
+    const before = Math.floor(Date.now() / 1000);
+    assert.equal((await p.ask("mute", { chat: "5511911111111@c.us" })).ok, true);
+    const until = p.fake.chats.ana.mute.expiration;
+    assert.ok(until >= before + 8 * 3600 - 5 && until <= before + 8 * 3600 + 5);
+    p.fake.receive("ana", "still there?");
+    await p.settle();
+    assert.equal(p.out.filter((m) => m.event === "message").length, 0);
 });
 
 test("announces an encrypted message once it can be read", async () => {
@@ -182,8 +196,10 @@ test("WhatsApp's rules failing silences the muted and nobody else", async () => 
     p.fake.modules.WAWebNotificationHelpers.isMutedAndNotMentioned = () => { throw new Error("changed"); };
     p.fake.receive("ana", "oi");
     p.fake.receive("work", "chatter");
+    p.fake.chats.joao.mute.expiration = -1;
+    p.fake.receive("joao", "muted person");
     await p.settle();
-    assert.deepEqual(p.out.filter((m) => m.event === "message").map((m) => m.text), ["oi"]);
+    assert.deepEqual(p.out.filter((m) => m.event === "message").map((m) => [m.text, m.silent]), [["oi", false], ["chatter", true]]);
     assert.deepEqual(p.out.filter((m) => m.event === "quiet").map((m) => m.why), ["muted"]);
 });
 

@@ -115,9 +115,11 @@
         // Why a message stays unannounced is told too, without a word of it: the app's status page shows it.
         const quiet = now() - (msg.t || 0) > (Date.now() - opened) / 1000 + FRESH_S ? "old"
             : Date.now() < settling ? "settling" // the app's next look at what is unread finds it, by the mutes that have come by then
-            : chat && silenced(msg, chat) ? "muted" : chat && locked(chat) ? "locked" : "";
-        if (quiet) return post({ event: "quiet", why: quiet });
-        post({ event: "message", ...messageOf(msg) });
+            : chat && locked(chat) ? "locked" : chat && silenced(msg, chat) ? "muted" : "";
+        // A muted group's message is still told, marked: the car shows it for a moment and says nothing.
+        const silent = quiet === "muted" && /@g\.us$/.test(id) && muted(chat) && !chat.archive;
+        if (quiet && !silent) return post({ event: "quiet", why: quiet });
+        post({ event: "message", ...messageOf(msg), silent });
         // Never waited for: the message is what matters, and the picture may take long or never come.
         const picture = chat && await pictureOf(chat);
         if (picture) post({ event: "picture", chat: id, picture });
@@ -409,6 +411,14 @@
             const c = await chatOf(chat);
             await mod("WAWebUpdateUnreadChatAction").sendSeen({ chat: c, threadId: undefined, afterAvailable: false }); // or it waits until someone looks at the page
             return {};
+        },
+
+        /** Mutes the conversation for [hours] (WhatsApp's own shortest choice), on the person's other devices too. */
+        async mute({ chat, hours = 8 }) {
+            const c = await chatOf(chat);
+            if (!c) throw new Error("no_chat");
+            await c.mute.mute({ expiration: now() + hours * 3600, sendDevice: true });
+            return { name: chatName(c) };
         },
 
         async open({ chat, text }) {

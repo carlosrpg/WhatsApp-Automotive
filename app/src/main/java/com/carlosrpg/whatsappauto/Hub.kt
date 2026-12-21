@@ -293,7 +293,7 @@ class Hub(private val app: App) {
         val result = session.ask(cmd, args)
         // Sent is sent, but nothing is read out once the phone has left while the page was answering.
         if (cmd != "send" && unlocked().none { it.id == session.account }) throw WaException("locked")
-        if (cmd == "send" || cmd == "read") app.notifier.clear(session.account, args.optString("chat"))
+        if (cmd == "send" || cmd == "read" || cmd == "mute") app.notifier.clear(session.account, args.optString("chat"))
         return result.put("account", session.account)
     }
 
