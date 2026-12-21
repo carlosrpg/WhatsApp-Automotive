@@ -45,7 +45,11 @@ class ActionReceiver : BroadcastReceiver() {
         val done = goAsync()
         context.app.scope.launch {
             try {
-                if (intent.action == REPLY) context.app.hub.ask("send", args.put("text", text), account) else context.app.hub.ask("read", args, account)
+                when (intent.action) {
+                    REPLY -> context.app.hub.ask("send", args.put("text", text), account)
+                    MUTE -> context.app.hub.ask("mute", args, account)
+                    else -> context.app.hub.ask("read", args, account)
+                }
             } catch (e: WaException) {
                 Log.w("WaAction", "${intent.action}: ${e.message}")
             } finally {
@@ -57,6 +61,7 @@ class ActionReceiver : BroadcastReceiver() {
     companion object {
         const val REPLY = "com.carlosrpg.whatsappauto.NOTIFICATION_REPLY"
         const val READ = "com.carlosrpg.whatsappauto.NOTIFICATION_READ"
+        const val MUTE = "com.carlosrpg.whatsappauto.NOTIFICATION_MUTE"
         const val DISMISSED = "com.carlosrpg.whatsappauto.NOTIFICATION_DISMISSED"
         const val TEXT = "text"
     }

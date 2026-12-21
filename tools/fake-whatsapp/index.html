@@ -64,6 +64,7 @@ function person(id, name, pushname) { const c = { id: wid(id), name, pushname };
 function chat(id, name, extra) {
     const msgs = new Collection();
     const c = Object.assign(new Model({ id: wid(id), formattedTitle: name, unreadCount: 0, t: now() - 3600, mute: { expiration: 0 }, archive: false, active: false, msgs }), extra);
+    c.mute.mute = async ({ expiration }) => { c.mute.expiration = expiration; };
     Chat.items.push(c);
     return c;
 }
