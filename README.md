@@ -24,7 +24,7 @@ apps is at the account owner's risk.
   swiped away or arrived in the conversation open on screen; the chat list does get one). Ages are told by WhatsApp's
   own clock and the time since the car started, never by the car's time of day, which can be wrong. What arrived before it connected, or while the driver was away with it, only shows
   as unread; a gap of up to 2 minutes is a blink of the link and counts as connected. Messages to a connected account become Android message notifications
-  (conversation style, reply, mark as read), by WhatsApp's own rules: a muted or archived chat is silent, except that in a
+  (conversation style, reply, mark as read, and mute where the chat can be muted), by WhatsApp's own rules: a muted or archived chat is silent, except that in a
   group a mention of you or an answer to you gets through. Locked chats, channels and status updates are always silent.
   For a minute and a half after a new sign-in nothing is announced: the chats arrive before their mutes.
 - **Staying signed in.** An account not seen for 12 hours is opened silently for a minute, so WhatsApp does not drop the

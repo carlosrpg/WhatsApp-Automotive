@@ -104,6 +104,24 @@ test("mutes a conversation for eight hours, and it then keeps quiet", async () =
     assert.equal(p.out.filter((m) => m.event === "message").length, 0);
 });
 
+test("says which conversations can be muted: not one muted already, nor a group this person has left", async () => {
+    const p = page();
+    await p.ask("hello");
+    p.fake.chats.family.left = true;
+    p.fake.receive("ana", "oi");
+    p.fake.receive("family", "bye");
+    p.fake.receive("work", "@you", { mentionsMe: true });
+    await p.settle();
+    const can = (list) => Object.fromEntries(list.map((m) => [m.name, m.canMute]));
+    const all = { "Ana Souza": true, "Família": false, "Trabalho": false };
+    assert.deepEqual(can(p.out.filter((m) => m.event === "message")), all);
+    assert.deepEqual(can((await p.ask("unread", { maxAge: 600 })).result.messages), all); // what was missed says it too
+    delete p.fake.modules.WAWebMuteUtils; // changed under us: offered as before
+    p.fake.receive("family", "again");
+    await p.settle();
+    assert.equal(p.out.filter((m) => m.event === "message").at(-1).canMute, true);
+});
+
 test("announces an encrypted message once it can be read", async () => {
     const p = page();
     await p.ask("hello");

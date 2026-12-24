@@ -28,6 +28,8 @@ data class Incoming(
     val age: Long = 0,
     /** From a group the person has muted: shown for a moment, never announced, with nothing to do about it. */
     val silent: Boolean = false,
+    /** Muting its conversation would do something: WhatsApp allows it, and it is not muted already. */
+    val canMute: Boolean = true,
 ) {
     val key get() = chat.ifEmpty { name }
 
@@ -35,15 +37,16 @@ data class Incoming(
         fun of(account: String, m: JSONObject) = Incoming(
             account, m.optString("chat"), m.optString("name"), m.optString("sender"), m.optBoolean("group"), m.optString("type"),
             m.optString("text"), m.optLong("time") * 1000, m.optString("id"), m.optLong("age") * 1000, m.optBoolean("silent"),
+            m.optBoolean("canMute", true),
         )
     }
 }
 
 /**
  * The messages as Android message notifications, one per conversation, in the form Android Auto asks of messaging
- * apps: a conversation style, a reply action that takes text, a mark-as-read action, and one that mutes the
- * conversation. The car's own screen does not
- * show them; QuickSettings reads them from here and does. Main thread only.
+ * apps: a conversation style, a reply action that takes text, a mark-as-read action, and, where it can be muted, one
+ * that mutes the conversation. The car's own screen does not show them; QuickSettings reads them from here and does.
+ * Main thread only.
  */
 class Notifier(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -164,7 +167,7 @@ class Notifier(private val context: Context) {
                 Notification.Action.Builder(icon, context.getString(R.string.mark_read), action(ActionReceiver.READ, last, mutable = false))
                     .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ).build()
             )
-            builder.addAction(
+            if (last.canMute) builder.addAction(
                 Notification.Action.Builder(icon, context.getString(R.string.mute), action(ActionReceiver.MUTE, last, mutable = false))
                     .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MUTE).build()
             )

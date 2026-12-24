@@ -86,6 +86,7 @@
             id: idOf(msg.id), chat: idOf(msg.id.remote), name: chat ? chatName(chat) : senderName(msg), group: group,
             sender: msg.id.fromMe ? "" : senderName(msg), mine: !!msg.id.fromMe, type: msg.type, text: textOf(msg), time: msg.t || 0,
             age: now() - (msg.t || 0), // by the one clock, so the app need not compare WhatsApp's with the car's
+            canMute: canMute(chat),
         };
     }
 
@@ -93,6 +94,12 @@
     function muted(chat) {
         const until = (chat && chat.mute && chat.mute.expiration) || 0;
         return until < 0 || until > Date.now() / 1000;
+    }
+
+    /** Whether muting [chat] would do anything: not muted yet, and WhatsApp allows it (not for one's own chat, or a group one has left). */
+    function canMute(chat) {
+        if (muted(chat)) return false;
+        try { return mod("WAWebMuteUtils").canMute(chat); } catch (e) { return true; } // gone, or changed under us: most chats can be
     }
 
     async function pictureOf(chat) {
