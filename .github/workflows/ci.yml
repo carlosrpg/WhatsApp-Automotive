@@ -50,16 +50,10 @@ jobs:
           names() { grep -v 'translatable="false"' "$1" | grep -oE 'name="[^"]+"' | sort; }
           diff <(names app/src/main/res/values/strings.xml) <(names app/src/main/res/values-pt-rBR/strings.xml)
 
-  # The Android build, once the repository variable MIRROR_URL names a Maven mirror to take the packages from (with the
-  # secrets MIRROR_USER and MIRROR_TOKEN). Until then tools/release.sh builds on the development PC.
   build:
     needs: test
-    if: vars.MIRROR_URL != ''
     runs-on: ubuntu-latest
     env:
-      ORG_GRADLE_PROJECT_mirrorUrl: ${{ vars.MIRROR_URL }}
-      ORG_GRADLE_PROJECT_mirrorUser: ${{ secrets.MIRROR_USER }}
-      ORG_GRADLE_PROJECT_mirrorToken: ${{ secrets.MIRROR_TOKEN }}
       ORG_GRADLE_PROJECT_appVersionName: ${{ needs.test.outputs.version }}
       RELEASE_STORE_FILE: /tmp/release.keystore
     steps:
@@ -97,10 +91,10 @@ jobs:
           path: WhatsAppAutomotive-*.apk
           if-no-files-found: error
 
-  # Every merge to main gets a release. Without an APK from the job above it stays a draft, for tools/release.sh to finish.
+  # Every merge to main is published at once: QuickSettings offers it as an update within two minutes.
   release:
     needs: [test, build]
-    if: github.event_name == 'push' && needs.test.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && !cancelled()
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -109,14 +103,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: v${{ needs.test.outputs.version }}
     steps:
-      - if: needs.build.result == 'success'
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: apk
-      - run: |
-          shopt -s nullglob
-          apks=(WhatsAppAutomotive-*.apk)
-          # A draft makes no tag, so the next merge comes to the same version: it takes the draft's place.
-          if [ "$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null)" = true ]; then gh release delete "$TAG" --yes; fi
-          draft=(); [ ${#apks[@]} -gt 0 ] || draft=(--draft)
-          gh release create "$TAG" "${apks[@]}" "${draft[@]}" --target "$GITHUB_SHA" --title "WhatsApp Automotive $TAG" --generate-notes
+      - run: gh release create "$TAG" WhatsAppAutomotive-*.apk --target "$GITHUB_SHA" --title "WhatsApp Automotive $TAG" --generate-notes

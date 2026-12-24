@@ -1,11 +1,12 @@
-// Dependencies come from a private Maven mirror, never straight from an upstream registry. Put its
+// On a PC dependencies come from a private Maven mirror, never straight from an upstream registry. Put its
 // address and a short-lived token in ~/.gradle/gradle.properties:
 //   mirrorUrl=…  mirrorUser=…  mirrorToken=…
 // Without them only an --offline build runs, from what the Gradle cache already holds; the upstream
-// addresses below are then just the names the cached files are filed under.
+// addresses below are then just the names the cached files are filed under. GitHub's own runner, which
+// has no such cache, takes them from those addresses.
 pluginManagement {
     val mirror = providers.gradleProperty("mirrorUrl").orNull
-    require(mirror != null || gradle.startParameter.isOffline) {
+    require(mirror != null || gradle.startParameter.isOffline || providers.environmentVariable("GITHUB_ACTIONS").isPresent) {
         "Set mirrorUrl in ~/.gradle/gradle.properties (see settings.gradle.kts), or build with --offline."
     }
     repositories {

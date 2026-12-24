@@ -69,13 +69,12 @@ notifications are used meanwhile. `Hub.kt` holds the one lock everything passes.
 ## Contributing and releases
 
 `main` takes changes only through a pull request whose `test` check passes. GitVersion numbers each merge from the last
-tag: the next patch, or `+semver: minor` / `+semver: major` in the commit message. CI then makes the release. Until a
-Maven mirror is configured for it (repository variable `MIRROR_URL`), CI cannot build the APK: it leaves the release as
-a draft, and `tools/release.sh` on the development PC builds that commit, attaches the signed APK and publishes it.
+tag: the next patch, or `+semver: minor` / `+semver: major` in the commit message. CI then
+builds the signed APK and publishes the release at once.
 
 ## Build
 
-JDK 21 and the Android SDK (`sdk.dir` in `local.properties`). Dependencies come from a private Maven mirror: see `settings.gradle.kts`;
+JDK 21 and the Android SDK (`sdk.dir` in `local.properties`). On a PC dependencies come from a private Maven mirror: see `settings.gradle.kts`;
 without it only `--offline` builds run, from the Gradle cache.
 
 ```bash
