@@ -259,7 +259,7 @@ test("hands a voice message to the app to play, and says when it moves or stops"
     let fetched = 0, refuse = false;
     const fetch = async () => { if (refuse) throw new Error("no"); fetched++; return { arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }; };
     const hook = src.slice(src.indexOf('if (typeof HTMLAudioElement !== "undefined") {'), src.indexOf("// WhatsApp puts the cursor in a text box by itself"));
-    vm.runInNewContext(hook, { HTMLMediaElement, HTMLAudioElement, fetch, btoa, Uint8Array, post: (m) => out.push({ ...m }) });
+    vm.runInNewContext(hook, { HTMLMediaElement, HTMLAudioElement, fetch, btoa, Uint8Array, inCall: false, post: (m) => out.push({ ...m }) });
     const wait = () => new Promise((f) => setTimeout(f, 10));
     const a = new HTMLAudioElement();
     assert.equal(a.play(), "played");
@@ -376,4 +376,33 @@ test("a part of WhatsApp's storage that changed holds up only itself", async () 
     for (let i = 0; i < 100 && !p.out.some((m) => m.event === "trimmed"); i++) await new Promise((f) => setTimeout(f, 10));
     assert.equal(p.out.find((m) => m.event === "trimmed").error, "no_messages");
     assert.equal(index.size, 0);
+});
+
+test("a call goes to the person asked for, is told of, and ends", async () => {
+    const p = page();
+    await p.ask("hello");
+    const told = () => p.out.filter((m) => m.event === "call").map((m) => [m.state, m.name]);
+    assert.equal((await p.ask("call", { chat: "5511911111111@c.us" })).result.name, "Ana Souza");
+    // Voice, never video; and WhatsApp's own question skipped, as the driver has said yes.
+    assert.deepEqual({ ...p.fake.calls.placed[0] }, { to: "5511911111111@c.us", video: false, entryTrust: "user_gesture" });
+    assert.deepEqual(told(), [["calling", "Ana Souza"]]);
+    assert.equal((await p.ask("call", { chat: "5511933333333@c.us" })).error, "in_call");
+    await p.ask("hangup");
+    assert.equal(p.fake.calls.ended, 2);
+    assert.deepEqual(told().at(-1), ["", ""]);
+    assert.equal(p.fake.calls.placed.length, 1);
+});
+
+test("no call where WhatsApp has none, and none left half made", async () => {
+    const p = page();
+    p.fake.chats.joao.business = true;
+    assert.equal((await p.ask("call", { chat: "5511933333333@c.us" })).error, "cannot_call");
+    assert.equal((await p.ask("call", { chat: "12036300000000@g.us" })).error, "cannot_call");
+    p.fake.modules.WAWebVoipStartCall.startWAWebVoipCall = async () => { p.fake.calls.pendingOutgoingCall = {}; return false; };
+    assert.equal((await p.ask("call", { chat: "5511911111111@c.us" })).error, "not_started");
+    assert.equal(p.fake.calls.pendingOutgoingCall, null);
+    p.fake.modules.WAWebVoipGatingUtils.isCallingEnabled = () => false;
+    assert.equal((await p.ask("call", { chat: "5511911111111@c.us" })).error, "no_calls");
+    assert.equal((await page({ without: ["WAWebVoipStartCall"] }).ask("call", { chat: "5511911111111@c.us" })).error, "no_calls");
+    assert.equal(p.fake.calls.placed.length, 0);
 });

@@ -90,6 +90,27 @@ const ana = chat("5511911111111@c.us", "Ana Souza", { t: now() - 60 }), mariana 
 for (let i = 0; i < 14; i++) chat(`55119660000${10 + i}@c.us`, "Contact " + (i + 1), { t: now() - 7200 - i * 600 });
 
 const sent = [];
+// A call: it rings for two seconds, then talks. In a browser it opens the microphone and plays a tone, as WhatsApp's own does.
+const calls = Object.assign(new Model({}), { activeCall: null, pendingOutgoingCall: null, placed: [], heard: null });
+function answer(call, state) { call.state = state; }
+async function startCall(to, video, from, group, id, { entryTrust }) {
+    calls.pendingOutgoingCall = { isVideo: video };
+    if (typeof navigator !== "undefined" && navigator.mediaDevices) {
+        const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const sound = new AudioContext({ sampleRate: 16000 }), level = sound.createAnalyser(), beep = sound.createOscillator(), low = sound.createGain(), out = sound.createMediaStreamDestination();
+        sound.createMediaStreamSource(mic).connect(level);
+        low.gain.value = 0.1; beep.connect(low).connect(out); beep.start();
+        const player = new Audio(); player.srcObject = out.stream; await player.play();
+        calls.heard = () => { const d = new Float32Array(level.fftSize); level.getFloatTimeDomainData(d); return { track: mic.getAudioTracks()[0].readyState, muted: mic.getAudioTracks()[0].muted, peak: Math.max(...d.map(Math.abs)), sound: sound.state, at: sound.currentTime, playing: !player.paused, elementMuted: player.muted }; };
+        calls.stop = () => { mic.getTracks().forEach((t) => t.stop()); sound.close(); };
+    }
+    if (!calls.pendingOutgoingCall) return false; // cancelled meanwhile
+    calls.placed.push({ to: to._serialized, video, entryTrust });
+    calls.pendingOutgoingCall = null;
+    const call = (calls.activeCall = { peerJid: to, outgoing: true, state: 1, getState() { return this.state; } });
+    setTimeout(() => { if (call.state === 1) answer(call, 6); }, 2000);
+    return true;
+}
 const modules = {
     WAWebCollections: { Chat, Contact, Msg },
     WATimeUtils: { unixTime: now },
@@ -101,6 +122,12 @@ const modules = {
     WAWebDownloadManager: { downloadManager: { downloadAndMaybeDecrypt: async ({ mediaKey, mimetype, downloadQpl }) => (downloadQpl.addAnnotations({}).addPoint("start"), mediaKey && mimetype?.startsWith("audio/") ? tone() : Promise.reject(new Error("no media key"))) } },
     WAWebContactProfilePicThumbBridge: { requestProfilePicFromServer: async () => null },
     WAWebUpdateUnreadChatAction: { sendSeen: async ({ chat }) => { chat.unreadCount = 0; chat.fire("change:unreadCount", chat); Chat.fire("change:unreadCount", chat); draw(); } },
+    WAWebCallCollection: calls,
+    WAWebVoipGatingUtils: { isCallingEnabled: () => true },
+    WAWebVoipStartCall: { startWAWebVoipCall: startCall },
+    WAWebVoipCancelOutgoingCall: { cancelPendingOutgoingCall: () => { calls.pendingOutgoingCall = null; } },
+    WAWebVoipStackInterface: { getVoipStackInterface: async () => ({ endCall: async (why) => { calls.ended = why; calls.activeCall = null; calls.stop?.(); } }) },
+    WAWebShouldShowCallButtons: { getCallButtonsState: (c) => ({ shouldShow: !c.business }) },
     WAWebCmd: { Cmd: { openChatBottom: async ({ chat }) => open(chat), closeActiveChat: () => open(null) } },
     WAWebNotificationHelpers: {
         isMutedAndNotMentioned: (m) => Chat.get(m.id.remote).mute.expiration !== 0 && !m.mentionsMe,
@@ -149,7 +176,7 @@ function draw() {
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") open(null); });
 
 const fake = window.fake = {
-    loaded: false, sent, modules, message, open, chats: { ana, mariana, joao, family, work },
+    loaded: false, sent, calls, modules, message, open, chats: { ana, mariana, joao, family, work },
     signIn() { this.loaded = true; frame(); },
     clockAhead(seconds) { ahead = seconds; },
     logIn() { root.innerHTML = '<div class="login"><h2>Scan to log in</h2><canvas width="228" height="228" style="background:#111"></canvas></div>'; },

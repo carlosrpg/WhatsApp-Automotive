@@ -1,5 +1,7 @@
 package com.carlosrpg.whatsappauto
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
@@ -18,6 +20,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** A voice call with [name], on [account]'s WhatsApp; [talking] once it was answered. */
+data class Call(val account: String, val name: String, val talking: Boolean)
 
 /**
  * Who may use what: opens the page of every account whose phone is connected, keeps the others shut except for a
@@ -47,6 +52,10 @@ class Hub(private val app: App) {
         }
 
     /** The account whose sign-in is being refreshed with its phone away. */
+    /** The voice call going out or on, if any. */
+    private val _call = MutableStateFlow<Call?>(null)
+    val call: StateFlow<Call?> = _call.asStateFlow()
+
     private var refreshing: String? = null
     private val closing = HashMap<String, Job>()
     /** The accounts unlocked at the last look. */
@@ -134,6 +143,7 @@ class Hub(private val app: App) {
         val session = sessions.value[id] ?: return
         _sessions.value = sessions.value - id
         session.close()
+        calling(session, null)
     }
 
     /**
@@ -205,7 +215,7 @@ class Hub(private val app: App) {
                 PageState.READY -> if (catchUp(id)) {
                     alive(id)
                     if (tidyDue(session.opened, session.tidied, now)) app.scope.launch { tidy(session, all = false) }
-                } else session.restart()
+                } else if (!session.calling) session.restart()
                 PageState.LOADING -> {
                     loading[id] = (loading[id] ?: 0) + 1
                     if (loading[id] == STUCK_CHECKS) session.restart()
@@ -264,6 +274,7 @@ class Hub(private val app: App) {
             "state" -> {
                 // A page that loads anew plays nothing, whatever it was playing.
                 app.sound.stop(session.account)
+                if (session.state.value != PageState.READY) calling(session, null)
                 if (isUnlocked(account)) note("page: ${session.state.value}")
                 when (session.state.value) {
                     PageState.READY -> {
@@ -283,10 +294,19 @@ class Hub(private val app: App) {
             "quiet" -> if (isUnlocked(account)) note("message: ${msg.optString("why")}")
             "trimmed" -> note(if (msg.has("error")) "old messages not cleared: ${msg.optString("error")}" else "old messages cleared: ${msg.optInt("gone")}, ${msg.optInt("kept")} kept, ${msg.optInt("index")} from the index, ${msg.optLong("ms") / 1000} s")
             "voice" -> app.sound.voice(session.account, msg)
+            "call" -> calling(session, msg.optString("state").takeIf { it == "calling" || it == "talking" }?.let { Call(account.id, msg.optString("name"), it == "talking") })
             "me" -> app.faces.update(account.id, msg.optString("picture"))
             "picture" -> if (isUnlocked(account)) app.notifier.picture(account.id, msg.optString("chat"), msg.optString("picture"))
             "read" -> app.notifier.clear(account.id, msg.optString("chat"))
         }
+    }
+
+    private fun calling(session: WaSession, now: Call?) {
+        if (now == null && _call.value?.account != session.account) return
+        session.calling = now != null
+        _call.value = now
+        // Also for a call started on WhatsApp's own page: it goes on when the driver leaves the app.
+        if (now != null) CallService.start(app)
     }
 
     /** Only while a signed-in page cannot be listened to, and only with one open: a web notification names no account. */
@@ -312,11 +332,30 @@ class Hub(private val app: App) {
             combine(pages.map { it.state }) { }.first { ready() != null || pages.none { it.state.value == PageState.LOADING } }
         }
         val session = ready() ?: throw WaException(if (pages.any { it.state.value == PageState.LOGIN }) "not_linked" else "not_ready")
-        val result = session.ask(cmd, args)
+        if (cmd == "call") {
+            if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) throw WaException("no_microphone")
+            session.calling = true
+        }
+        val result = try {
+            session.ask(cmd, args)
+        } catch (e: WaException) {
+            if (cmd == "call") session.calling = _call.value?.account == session.account
+            throw e
+        }
         // Sent is sent, but nothing is read out once the phone has left while the page was answering.
         if (cmd != "send" && unlocked().none { it.id == session.account }) throw WaException("locked")
         if (cmd == "send" || cmd == "read" || cmd == "mute") app.notifier.clear(session.account, args.optString("chat"))
         return result.put("account", session.account)
+    }
+
+    /** Ends the call. Not behind the lock: a call whose phone has left must still end. A page that does not manage is loaded anew, which ends it too. */
+    suspend fun hangUp() {
+        val session = sessions.value[_call.value?.account ?: return] ?: return
+        try {
+            session.ask("hangup")
+        } catch (e: WaException) {
+            session.restart("did not hang up")
+        }
     }
 
     /** Sends to a person by name or number: {sent: true}, or {sent: false} and the people it could be. */

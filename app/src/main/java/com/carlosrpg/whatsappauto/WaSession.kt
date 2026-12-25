@@ -73,6 +73,12 @@ class WaSession(private val context: Context, val account: String, private val o
     private var port: WebExtension.Port? = null
     private var closed = false
     private var watched = false
+    /** A call is on, or being placed: a page let to sleep would lose its sound, and is not given the microphone. */
+    var calling = false
+        set(value) {
+            field = value
+            pace()
+        }
     private var retryMs = FIRST_RETRY_MS
     private var nextId = 0
     private val pending = HashMap<Int, CancellableContinuation<JSONObject?>>()
@@ -177,7 +183,7 @@ class WaSession(private val context: Context, val account: String, private val o
      * A page nobody looks at is given little to do, which is right once it is up and makes it half as slow again
      * to load (measured on WhatsApp's own page): while it loads it runs at full pace, looked at or not.
      */
-    private fun pace() = gecko.setActive(watched || _state.value == PageState.LOADING || _state.value == PageState.OFFLINE)
+    private fun pace() = gecko.setActive(watched || calling || _state.value == PageState.LOADING || _state.value == PageState.OFFLINE)
 
     private fun load() {
         if (_state.value != PageState.OFFLINE) _state.value = PageState.LOADING

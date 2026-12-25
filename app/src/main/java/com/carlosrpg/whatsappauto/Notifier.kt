@@ -59,6 +59,7 @@ class Notifier(private val context: Context) {
     init {
         manager.createNotificationChannel(NotificationChannel(MESSAGES, context.getString(R.string.channel_messages), NotificationManager.IMPORTANCE_DEFAULT))
         manager.createNotificationChannel(NotificationChannel(SERVICE, context.getString(R.string.channel_service), NotificationManager.IMPORTANCE_MIN))
+        manager.createNotificationChannel(NotificationChannel(CALLS, context.getString(R.string.channel_calls), NotificationManager.IMPORTANCE_LOW))
         // Left from a process that was killed: whose phone is here now is not known yet.
         manager.activeNotifications.filter { it.tag != null }.forEach { manager.cancel(it.tag, MESSAGE_ID) }
     }
@@ -186,6 +187,7 @@ class Notifier(private val context: Context) {
     companion object {
         const val MESSAGES = "messages"
         const val SERVICE = "service"
+        const val CALLS = "calls"
         /** The conversation and account of a message notification, for QuickSettings. */
         const val EXTRA_CHAT = "com.carlosrpg.whatsappauto.CHAT"
         const val EXTRA_ACCOUNT = "com.carlosrpg.whatsappauto.ACCOUNT"
