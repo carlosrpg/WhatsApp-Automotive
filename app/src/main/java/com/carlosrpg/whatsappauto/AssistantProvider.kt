@@ -30,7 +30,8 @@ import org.json.JSONObject
  *   hangup {}                        {}
  *   mute {chat, hours}               {name}: muted in WhatsApp itself, for eight hours unless told
  *
- * Every answer has ok; a failure has error: locked, not_linked, not_ready, no_answer, nobody, no_chat, ...
+ * Every answer has ok; a failure has error: locked, not_linked, not_ready, no_answer, nobody, no_chat, ... and pages, the
+ * state of each account's page, for a log. A find that found nobody has looked: how many chats and contacts there were.
  */
 class AssistantProvider : ContentProvider() {
     override fun onCreate() = true
@@ -45,7 +46,7 @@ class AssistantProvider : ContentProvider() {
             // A binder thread: the hub and Gecko live on the main one.
             runBlocking { withContext(Dispatchers.Main) { answer(context.app, method, args) } }.put("ok", true)
         } catch (e: WaException) {
-            JSONObject().put("ok", false).put("error", e.message)
+            JSONObject().put("ok", false).put("error", e.message).put("pages", context.app.hub.describe())
         } catch (e: JSONException) {
             JSONObject().put("ok", false).put("error", "bad_args")
         }

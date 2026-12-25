@@ -104,6 +104,12 @@ class Hub(private val app: App) {
 
     fun isUnlocked(account: Account) = app.bluetooth.connected.value.any { it.address == account.device }
 
+    /** Each account's page, without its name: for the log of whoever asked and got nothing. */
+    fun describe(): String = app.accounts.list.value.joinToString { a ->
+        val page = sessions.value[a.id]
+        (if (isUnlocked(a)) "open " else "locked ") + (page?.state?.value ?: "no page") + page?.missing.orEmpty().let { if (it.isEmpty()) "" else " missing $it" }
+    }.ifEmpty { "no account" }
+
     /** The accounts whose phone is connected right now. */
     fun unlocked(): List<Account> = app.accounts.list.value.filter(::isUnlocked)
 

@@ -158,6 +158,7 @@ test("with nobody found, similar names are offered apart, a stranger's own one t
     assert.equal(found.length, 0);
     assert.deepEqual(near.map((f) => [f.id, f.name]), [["5511911111111@c.us", "José de Anchieta"]]);
     assert.equal((await p.ask("find", { to: "Zacarias" })).result.near.length, 0);
+    assert.equal((await p.ask("find", { to: "Zacarias" })).result.looked, "chats 19, contacts 5, saved 4");
     assert.equal((await p.ask("find", { to: "joao" })).result.near, undefined);
 });
 
