@@ -351,19 +351,17 @@
     }
 
     /**
-     * For when nobody answers to [to]: who shares a word with it, by the name saved or, in a chat, the one they gave
-     * themselves. Only ever to ask which one is meant: a name of one's own making can be anybody's.
+     * Everybody there is to write to, the latest chats first, then the address book. Someone not in it goes by the name
+     * they gave themselves; one known only by a number is left out.
      */
-    function near(to) {
-        const words = wordsOf(to).filter((w) => w.length > 2);
+    function everybody(limit) {
         const s = store();
-        const all = s.Chat.getModelsArray().filter((c) => !locked(c)).flatMap((c) => [chatName(c), c.contact && c.contact.pushname].map((name) => ({ id: idOf(c.id), name, recent: c.t || 0 })))
-            .concat(s.Contact.getModelsArray().filter((c) => c.name && !c.isMe).map((c) => ({ id: idOf(c.id), name: contactName(c), recent: 0 })))
-            .filter((f) => f.name && isPerson(f.id));
-        for (const f of all) { const has = wordsOf(f.name); f.shared = words.filter((w) => has.includes(w)).length; }
+        const hidden = new Set(s.Chat.getModelsArray().filter(locked).map((c) => idOf(c.id)));
         const seen = new Set();
-        return all.filter((f) => f.shared).sort((a, b) => b.shared - a.shared || b.recent - a.recent)
-            .filter((f) => !seen.has(plain(f.name)) && seen.add(plain(f.name))).slice(0, 6).map((f) => ({ id: f.id, name: f.name }));
+        const named = (name) => /\p{L}/u.test(name || "");
+        return s.Chat.getModelsArray().sort((a, b) => (b.t || 0) - (a.t || 0)).map((c) => ({ id: idOf(c.id), name: [chatName(c), c.contact && c.contact.pushname].find(named) }))
+            .concat(s.Contact.getModelsArray().filter((c) => c.name && !c.isMe).map((c) => ({ id: idOf(c.id), name: contactName(c) })))
+            .filter((f) => named(f.name) && isPerson(f.id) && !hidden.has(f.id) && !seen.has(plain(f.name)) && seen.add(plain(f.name))).slice(0, limit);
     }
 
     /** The chats and contacts [to] can mean, best first; only the best rank, so "Ana" never also offers "Mariana". */
@@ -638,8 +636,10 @@
             if (found.length) return { found };
             const s = store(), people = s.Contact.getModelsArray();
             // How much there was to look through: few contacts mean that WhatsApp had not brought them all yet.
-            return { found, near: near(to), looked: `chats ${s.Chat.getModelsArray().length}, contacts ${people.length}, saved ${people.filter((c) => c.name).length}` };
+            return { found, looked: `chats ${s.Chat.getModelsArray().length}, contacts ${people.length}, saved ${people.filter((c) => c.name).length}` };
         },
+
+        contacts({ limit = 1000 }) { return { contacts: everybody(limit) }; },
 
         chats({ limit = 10, unread = false }) {
             const all = store().Chat.getModelsArray().filter((c) => isPerson(idOf(c.id)) && !c.archive && !locked(c) && (!unread || c.unreadCount));

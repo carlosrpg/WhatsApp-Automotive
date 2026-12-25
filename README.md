@@ -63,8 +63,14 @@ apps is at the account owner's risk.
 SEND and REPLY always show the person and the text and wait for a tap on **Send**, since any app can start them. With
 no `text` they take it by voice; with a name that fits several people they ask which. `RESULT_OK` means it was sent.
 
-Apps signed with the same key can use the provider `com.carlosrpg.whatsappauto.assistant` without a screen
-(`AssistantProvider.kt` lists its methods).
+The provider `com.carlosrpg.whatsappauto.assistant` lists contacts, reads and sends messages and places calls without a
+screen (`AssistantProvider.kt` lists its methods). Apps signed with the same key use it at once. Any other app:
+
+1. declares `<queries><provider android:authorities="com.carlosrpg.whatsappauto.assistant" /></queries>` and calls it, as in
+   `contentResolver.call(Uri.parse("content://com.carlosrpg.whatsappauto.assistant"), "chats", "{}", null)`;
+2. gets `{"ok": false, "error": "not_allowed"}` the first time, and can open `MainActivity` with the extra `access`;
+3. is let in, or shut out again, by the driver on the **People** page. One yes covers everything, and holds only for the
+   app as signed then. A locked account stays locked for it too.
 
 Its `call` starts a voice call in the page, seen or not. `CallService` holds the microphone, pauses the music and shows
 the call with an **End call** button. The caller asks its user first, and starts `CallService` just before: Android 11

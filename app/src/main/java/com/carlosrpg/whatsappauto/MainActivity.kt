@@ -120,6 +120,8 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent) {
         // The assistant was asked for a call, and this app has no microphone yet: only a screen can ask for it.
         if (intent.hasExtra("microphone")) askMic.launch(Manifest.permission.RECORD_AUDIO)
+        // An app that was told not_allowed brings the driver to where it can be let in.
+        if (intent.hasExtra("access")) page = Page.ACCOUNTS
         val account = intent.getStringExtra(ACCOUNT)
         val chat = intent.getStringExtra(CHAT)
         val to = intent.getStringExtra("to")
@@ -251,6 +253,22 @@ class MainActivity : ComponentActivity() {
         val car by app.accounts.carLayout.collectAsState()
         Tile(stringResource(R.string.car_layout), stringResource(R.string.car_layout_hint), onClick = { app.accounts.setCarLayout(!car) }) {
             Label(stringResource(if (car) R.string.on else R.string.off), 22.sp, if (car) Ui.Green else Ui.Muted, FontWeight.Bold)
+        }
+        val guests by app.access.guests.collectAsState()
+        var letting by remember { mutableStateOf<String?>(null) }
+        guests.forEach { g ->
+            // Anyone may shut an app out; only someone whose messages these are lets it in.
+            Tile(
+                g.label, stringResource(if (g.allowed) R.string.access_on else R.string.access_off, g.app),
+                onClick = if (g.allowed) ({ app.access.set(g.app, false) }) else if (current != null) ({ letting = if (letting == g.app) null else g.app }) else null,
+            ) { Label(stringResource(if (g.allowed) R.string.on else R.string.off), 22.sp, if (g.allowed) Ui.Green else Ui.Amber, FontWeight.Bold) }
+            if (letting == g.app && current != null) {
+                Label(stringResource(R.string.access_ask, g.label), 20.sp, Ui.Amber, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
+                    BigButton(stringResource(R.string.cancel), Modifier.weight(1f), primary = false) { letting = null }
+                    BigButton(stringResource(R.string.access_allow), Modifier.weight(1f)) { letting = null; app.access.set(g.app, true) }
+                }
+            }
         }
         val used by app.storage.used.collectAsState()
         val clearing by app.storage.clearing.collectAsState()

@@ -15,6 +15,18 @@ class LogicTest {
         assertEquals(emptyList<Account>(), Accounts.decode(null))
     }
 
+    @Test fun anAppIsLetInOnlyByAYesAndOnlyAsSignedThen() {
+        val asking = Guest("com.other", "Other", "cert", allowed = true) // whatever it says of itself
+        val (listed, first) = Access.seen(emptyList(), asking)
+        assertFalse(first)
+        assertFalse(Access.seen(listed, asking).second)
+        val allowed = Access.decode(Access.encode(listed.map { it.copy(allowed = true) }))
+        assertTrue(Access.seen(allowed, asking).second)
+        val (after, impostor) = Access.seen(allowed, asking.copy(cert = "another"))
+        assertFalse(impostor)
+        assertEquals(listOf(Guest("com.other", "Other", "another")), after)
+    }
+
     @Test fun keepAlivePicksTheStalestAbsentAccount() {
         val now = 10 * KEEP_ALIVE_MS
         val old = account("old", "AA", lastAlive = 1)

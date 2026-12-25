@@ -44,6 +44,10 @@
     <string name="car_layout_hint">Larger text and buttons, one thing at a time. Turn off if WhatsApp looks wrong after an update.</string>
     <string name="on">On</string>
     <string name="off">Off</string>
+    <string name="access_on">%1$s · Can see contacts, read and send messages, and call. Tap to stop it.</string>
+    <string name="access_off">%1$s · Wants your contacts and messages. It has no access.</string>
+    <string name="access_ask">Let %1$s see your contacts, read your messages, send messages in your name and place calls, without asking you each time?</string>
+    <string name="access_allow">Allow</string>
     <string name="storage">Storage</string>
     <string name="storage_hint">The car keeps the last 50 messages of each chat used in the last 30 days, and the last few of the others. Clearing removes the rest from the car only, with saved media and the message search index. Your phone keeps everything.</string>
     <string name="storage_clearing">Clearing. This can take several minutes.</string>

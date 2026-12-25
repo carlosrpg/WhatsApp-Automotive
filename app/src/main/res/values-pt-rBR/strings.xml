@@ -43,6 +43,10 @@
     <string name="car_layout_hint">Textos e botões maiores, uma coisa por vez. Desligue se o WhatsApp ficar estranho depois de uma atualização.</string>
     <string name="on">Ligado</string>
     <string name="off">Desligado</string>
+    <string name="access_on">%1$s · Pode ver contatos, ler e enviar mensagens e ligar. Toque para bloquear.</string>
+    <string name="access_off">%1$s · Quer seus contatos e mensagens. Está sem acesso.</string>
+    <string name="access_ask">Deixar %1$s ver seus contatos, ler suas mensagens, enviar mensagens em seu nome e ligar, sem perguntar a cada vez?</string>
+    <string name="access_allow">Permitir</string>
     <string name="storage">Armazenamento</string>
     <string name="storage_hint">O carro guarda as últimas 50 mensagens de cada conversa usada nos últimos 30 dias e só as últimas das outras. Limpar apaga o resto apenas do carro, com as mídias salvas e o índice da busca de mensagens. Seu celular continua com tudo.</string>
     <string name="storage_clearing">Limpando. Pode levar alguns minutos.</string>
