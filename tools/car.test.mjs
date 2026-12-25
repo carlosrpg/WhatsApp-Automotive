@@ -151,15 +151,19 @@ test("finds a name said with other linking words or in another order", async () 
     assert.deepEqual(names(await p.ask("find", { to: "de" })), []);
 });
 
-test("with nobody found, similar names are offered apart, a stranger's own one too", async () => {
+test("lists everybody by name, the latest chats first, and nobody behind the chat lock", async () => {
     const p = page();
-    p.fake.chats.ana.contact = { pushname: "José de Anchieta" };
-    const { found, near } = (await p.ask("find", { to: "José Anchieta Silva" })).result;
-    assert.equal(found.length, 0);
-    assert.deepEqual(near.map((f) => [f.id, f.name]), [["5511911111111@c.us", "José de Anchieta"]]);
-    assert.equal((await p.ask("find", { to: "Zacarias" })).result.near.length, 0);
-    assert.equal((await p.ask("find", { to: "Zacarias" })).result.looked, "chats 19, contacts 5, saved 4");
-    assert.equal((await p.ask("find", { to: "joao" })).result.near, undefined);
+    const { ana, mariana } = p.fake.chats;
+    Object.assign(p.fake.chats.joao, { formattedTitle: "+55 11 93333-3333", contact: { pushname: "José de Anchieta" }, t: ana.t + 5 });
+    p.fake.modules.WAWebCollections.Contact.items.find((c) => c.name === "João Pereira").name = undefined;
+    mariana.locked = true;
+    const all = (await p.ask("contacts")).result.contacts;
+    assert.deepEqual(Array.from(all.slice(0, 2), (f) => [f.id, f.name]), [["5511933333333@c.us", "José de Anchieta"], ["5511911111111@c.us", "Ana Souza"]]);
+    assert.equal(all.some((f) => f.name === "Mariana Lima"), false);
+    assert.equal(all.filter((f) => f.name === "Ana Souza").length, 1);
+    assert.equal(all.at(-1).name, "Ana Paula"); // in the address book, no chat yet
+    assert.equal((await p.ask("contacts", { limit: 3 })).result.contacts.length, 3);
+    assert.equal((await p.ask("find", { to: "Zacarias" })).result.looked, "chats 19, contacts 5, saved 3");
 });
 
 test("finds a number only when it is on WhatsApp", async () => {

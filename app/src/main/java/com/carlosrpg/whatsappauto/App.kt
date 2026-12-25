@@ -9,6 +9,7 @@ import kotlinx.coroutines.SupervisorJob
 class App : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     lateinit var accounts: Accounts private set
+    lateinit var access: Access private set
     lateinit var bluetooth: Bluetooth private set
     lateinit var notifier: Notifier private set
     lateinit var sound: Sound private set
@@ -21,6 +22,7 @@ class App : Application() {
         // Gecko's own processes run this class too.
         if (getProcessName() != packageName) return
         accounts = Accounts(this)
+        access = Access(this)
         bluetooth = Bluetooth(this)
         notifier = Notifier(this)
         sound = Sound(this)

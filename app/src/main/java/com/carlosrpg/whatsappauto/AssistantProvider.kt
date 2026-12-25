@@ -16,13 +16,15 @@ import org.json.JSONObject
 
 /**
  * The voice assistant's way in (QuickSettings): `call(method, json)` with one JSON object in and one out, under "json"
- * in the answer. Only for apps signed with this app's key: it reads and sends messages without a screen, so every
- * other app has the confirm screens ([SendActivity], [ReplyActivity]) instead. Locked accounts do not exist here.
+ * in the answer. It reads and sends messages without a screen, so it is for apps signed with this app's key, and for
+ * those the driver let in on the People page ([Access]); every other app gets not_allowed, and has the confirm screens
+ * ([SendActivity], [ReplyActivity]). Locked accounts do not exist here.
  *
  *   status {}                        {accounts: [{id, name, state}], locked: n}
  *   chats {limit, unread}            {chats: [{id, name, unread, time, muted}]}
  *   messages {chat, limit}           {name, messages: [{sender, mine, text, time}]}
- *   find {to}                        {found: [{id, name}]}, and when nobody is found {near: [{id, name}]}: similar names, to ask about
+ *   find {to}                        {found: [{id, name}]}
+ *   contacts {limit}                 {contacts: [{id, name}]}: everybody, the latest chats first
  *   send {chat, text} or {to, text}  {name, sent: true}, or {sent: false, found: [...]} when several people fit
  *   read {chat}                      {}
  *   call {chat}                      {name}: a voice call is going out, seen or not. The caller asked its user first, and has just
@@ -30,7 +32,7 @@ import org.json.JSONObject
  *   hangup {}                        {}
  *   mute {chat, hours}               {name}: muted in WhatsApp itself, for eight hours unless told
  *
- * Every answer has ok; a failure has error: locked, not_linked, not_ready, no_answer, nobody, no_chat, ... and pages, the
+ * Every answer has ok; a failure has error: not_allowed, locked, not_linked, not_ready, no_answer, nobody, no_chat, ... and pages, the
  * state of each account's page, for a log. A find that found nobody has looked: how many chats and contacts there were.
  */
 class AssistantProvider : ContentProvider() {
@@ -39,7 +41,9 @@ class AssistantProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val context = context!!
         if (context.packageManager.checkSignatures(Binder.getCallingUid(), Process.myUid()) != PackageManager.SIGNATURE_MATCH) {
-            throw SecurityException("only for apps signed with the same key")
+            // Checked by Android itself to be of the caller, and it throws when there is none. The first time only puts the app on the list.
+            val caller = runCatching { callingPackage }.getOrNull() ?: throw SecurityException("no package")
+            if (!context.app.access.allows(caller)) return Bundle().apply { putString("json", JSONObject().put("ok", false).put("error", "not_allowed").toString()) }
         }
         val answer = try {
             val args = JSONObject(arg ?: "{}")
@@ -72,7 +76,7 @@ class AssistantProvider : ContentProvider() {
             for (i in 0 until list.length()) list.getJSONObject(i).let { it.put("text", Notifier.describe(app, it.optString("type"), it.optString("text"))) }
         }
         "hangup" -> JSONObject().also { app.hub.hangUp() }
-        "chats", "find", "read", "mute", "voice", "call" -> app.hub.ask(method, a)
+        "chats", "contacts", "find", "read", "mute", "voice", "call" -> app.hub.ask(method, a)
         else -> throw WaException("unknown_method")
     }
 
