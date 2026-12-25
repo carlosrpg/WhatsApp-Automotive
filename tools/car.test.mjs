@@ -143,6 +143,24 @@ test("finds people by name, without accents, best match only", async () => {
     assert.deepEqual(names(await p.ask("find", { to: "" })), []);
 });
 
+test("finds a name said with other linking words or in another order", async () => {
+    const p = page();
+    p.fake.modules.WAWebCollections.Contact.items.push({ id: { _serialized: "5511977777777@c.us" }, name: "José Anchieta Trabalho" });
+    assert.deepEqual(names(await p.ask("find", { to: "José de Anchieta" })), ["José Anchieta Trabalho"]);
+    assert.deepEqual(names(await p.ask("find", { to: "Anchieta José" })), ["José Anchieta Trabalho"]);
+    assert.deepEqual(names(await p.ask("find", { to: "de" })), []);
+});
+
+test("with nobody found, similar names are offered apart, a stranger's own one too", async () => {
+    const p = page();
+    p.fake.chats.ana.contact = { pushname: "José de Anchieta" };
+    const { found, near } = (await p.ask("find", { to: "José Anchieta Silva" })).result;
+    assert.equal(found.length, 0);
+    assert.deepEqual(near.map((f) => [f.id, f.name]), [["5511911111111@c.us", "José de Anchieta"]]);
+    assert.equal((await p.ask("find", { to: "Zacarias" })).result.near.length, 0);
+    assert.equal((await p.ask("find", { to: "joao" })).result.near, undefined);
+});
+
 test("finds a number only when it is on WhatsApp", async () => {
     const p = page();
     assert.equal((await p.ask("find", { to: "+55 (11) 93333-3333" })).result.found[0].id, "5511933333333@c.us");

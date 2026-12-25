@@ -22,7 +22,7 @@ import org.json.JSONObject
  *   status {}                        {accounts: [{id, name, state}], locked: n}
  *   chats {limit, unread}            {chats: [{id, name, unread, time, muted}]}
  *   messages {chat, limit}           {name, messages: [{sender, mine, text, time}]}
- *   find {to}                        {found: [{id, name}]}
+ *   find {to}                        {found: [{id, name}]}, and when nobody is found {near: [{id, name}]}: similar names, to ask about
  *   send {chat, text} or {to, text}  {name, sent: true}, or {sent: false, found: [...]} when several people fit
  *   read {chat}                      {}
  *   call {chat}                      {name}: a voice call is going out, seen or not. The caller asked its user first, and has just
