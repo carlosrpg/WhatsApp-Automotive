@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateUtils
+import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -248,6 +249,20 @@ class MainActivity : ComponentActivity() {
         val car by app.accounts.carLayout.collectAsState()
         Tile(stringResource(R.string.car_layout), stringResource(R.string.car_layout_hint), onClick = { app.accounts.setCarLayout(!car) }) {
             Label(stringResource(if (car) R.string.on else R.string.off), 22.sp, if (car) Ui.Green else Ui.Muted, FontWeight.Bold)
+        }
+        val used by app.storage.used.collectAsState()
+        val clearing by app.storage.clearing.collectAsState()
+        var asking by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { app.storage.measure() }
+        Tile(stringResource(R.string.storage), stringResource(if (clearing) R.string.storage_clearing else R.string.storage_hint)) {
+            used?.let { Label(Formatter.formatShortFileSize(this@MainActivity, it), 22.sp, Ui.Soft, FontWeight.Bold) }
+            if (clearing) CircularProgressIndicator(Modifier.size(40.dp), Ui.Green)
+            // The page itself does the clearing, and is only open while its phone is here.
+            else if (current != null) RoundButton(Icons.Trash, stringResource(R.string.storage_clear), Ui.Red) { asking = !asking }
+        }
+        if (asking && !clearing) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
+            BigButton(stringResource(R.string.cancel), Modifier.weight(1f), primary = false) { asking = false }
+            BigButton(stringResource(R.string.storage_clear), Modifier.weight(1f), color = Ui.Red) { asking = false; app.storage.clear() }
         }
         val blocked = remember(onShow) { app.notifier.blocked() }
         Tile(stringResource(R.string.notify_title), blocked ?: stringResource(R.string.notify_ok), onClick = if (blocked == null && current != null) ({ app.notifier.test(current.id) }) else null) {

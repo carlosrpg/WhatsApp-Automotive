@@ -8,6 +8,7 @@ import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebNotification
 import org.mozilla.geckoview.WebNotificationDelegate
@@ -22,6 +23,8 @@ object Engine {
 
     private var runtime: GeckoRuntime? = null
     private var extension: WebExtension? = null
+    /** What the browser may keep of what it downloads. */
+    private const val CACHE_KB = 150 * 1024
     private val waiting = ArrayList<(WebExtension) -> Unit>()
 
     /** WhatsApp's own web notifications: what is left to go by when its page could not be listened to. */
@@ -44,6 +47,10 @@ object Engine {
         // screen closed: WhatsApp keeps its connection by timers, and so do we.
         GeckoPreferenceController.setGeckoPref("dom.suspend_inactive.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
             .accept({ }, { Log.e(TAG, "the page will stop while the app is closed", it) })
+        // Its cache would grow to half a gigabyte by itself. Not much smaller than this: a file over an eighth of it is not
+        // kept, and WhatsApp's own largest scripts would be downloaded anew on every start.
+        GeckoPreferenceController.setGeckoPref("browser.cache.disk.smart_size.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("browser.cache.disk.capacity", CACHE_KB, GeckoPreferenceController.PREF_BRANCH_USER)
         // Once more: what the builder is given does not reach the pages, which then stay white at night.
         created.settings.preferredColorScheme = GeckoRuntimeSettings.COLOR_SCHEME_DARK
         created.webNotificationDelegate = object : WebNotificationDelegate {
@@ -56,6 +63,11 @@ object Engine {
             waiting.forEach { it(ext) }
             waiting.clear()
         }, { Log.e(TAG, "the page extension did not install", it) })
+    }
+
+    /** Empties what the browser keeps of downloaded pages and pictures; not what a page itself stores, its sign-in above all. */
+    fun clearCaches(context: Context) {
+        runtime(context).storageController.clearData(StorageController.ClearFlags.ALL_CACHES)
     }
 
     /** Runs [action] once the extension is in: a page loaded before it would go without the car layout and the link to the app. */

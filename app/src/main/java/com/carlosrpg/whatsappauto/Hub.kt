@@ -202,7 +202,10 @@ class Hub(private val app: App) {
         sessions.value.values.toList().forEach { session ->
             val id = session.account
             when (session.state.value) {
-                PageState.READY -> if (catchUp(id)) alive(id) else session.restart()
+                PageState.READY -> if (catchUp(id)) {
+                    alive(id)
+                    if (tidyDue(session.opened, session.tidied, now)) app.scope.launch { tidy(session, all = false) }
+                } else session.restart()
                 PageState.LOADING -> {
                     loading[id] = (loading[id] ?: 0) + 1
                     if (loading[id] == STUCK_CHECKS) session.restart()
@@ -236,6 +239,21 @@ class Hub(private val app: App) {
         }
     }
 
+    private suspend fun tidy(session: WaSession, all: Boolean) {
+        try {
+            if (!session.tidying.value) session.tidy(all)
+        } catch (e: WaException) {
+            note("old messages not cleared: ${e.message}")
+        }
+    }
+
+    /** Clears old messages and saved media of everyone here; returns once their pages are done. */
+    suspend fun tidy() {
+        val pages = unlocked().mapNotNull { sessions.value[it.id] }.filter { it.state.value == PageState.READY }
+        pages.forEach { tidy(it, all = true) }
+        pages.forEach { page -> withTimeoutOrNull(TIDY_WAIT_MS) { page.tidying.first { !it } } }
+    }
+
     private fun alive(id: String) = app.accounts.update(id) { it.copy(linked = true, lastAlive = System.currentTimeMillis()) }
 
     // --- what the pages report ----------------------------------------------------------------------------------
@@ -263,6 +281,7 @@ class Hub(private val app: App) {
             "message" -> arrived(Incoming.of(account.id, msg))
             // Kept back by the page itself: muted, old, in a locked chat, or its sign-in is still settling.
             "quiet" -> if (isUnlocked(account)) note("message: ${msg.optString("why")}")
+            "trimmed" -> note(if (msg.has("error")) "old messages not cleared: ${msg.optString("error")}" else "old messages cleared: ${msg.optInt("gone")}, ${msg.optInt("kept")} kept, ${msg.optInt("index")} from the index, ${msg.optLong("ms") / 1000} s")
             "voice" -> app.sound.voice(session.account, msg)
             "me" -> app.faces.update(account.id, msg.optString("picture"))
             "picture" -> if (isUnlocked(account)) app.notifier.picture(account.id, msg.optString("chat"), msg.optString("picture"))
@@ -319,6 +338,7 @@ class Hub(private val app: App) {
         const val STUCK_CHECKS = 5
         const val REFRESH_WAIT_MS = 3 * 60_000L
         val REFRESH_STAY_MS = if (BuildConfig.DEBUG) 5_000L else 60_000L
+        const val TIDY_WAIT_MS = 20 * 60_000L
         const val OPENING_MS = 40_000L
         const val KEEP_ALIVE_RETRY_MS = 60 * 60_000L
         const val SPARE_FRESH_MS = 90_000L // WhatsApp's own page asks for a tap to show a new code after about two minutes

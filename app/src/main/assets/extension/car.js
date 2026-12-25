@@ -415,7 +415,148 @@
         return held().sort((a, b) => a.t - b.t).slice(-limit);
     }
 
+    // --- what the page keeps on the car ---------------------------------------------------------------------------
+
+    // WhatsApp Web keeps months of messages, and an index of every word in them: over a gigabyte on a small disk. Old
+    // ones are taken straight out of its database here on the car. Never by WhatsApp's own ways of deleting, which
+    // would tell the phone to. Its keys and the sign-in are in other databases, and are not touched.
+    const KEEP_MESSAGES = 50; // of a chat used in the last KEEP_DAYS
+    const KEEP_LAST = 5; // of any other: the chat list shows the last one that has something to show
+    const KEEP_DAYS = 30;
+    const KEEP_MEDIA = 30e6; // bytes of pictures and sounds, before they are all dropped
+    const BATCH = 500; // rows at a time, each its own transaction: WhatsApp's own work goes on in between, and a car switched off halfway loses nothing
+    /** What belongs to a message, by the field that names it. */
+    const BELONGS = { "message-info": "msgKey", "reporting-info": "msgKey", "message-association": "msgKey", reactions: "parentMsgKey", "poll-votes": "parentMsgKey" };
+
+    const result = (request) => new Promise((done, failed) => { request.onsuccess = () => done(request.result); request.onerror = () => failed(request.error); });
+    const finished = (work) => new Promise((done, failed) => { work.oncomplete = () => done(); work.onerror = work.onabort = () => failed(work.error || new Error("aborted")); });
+
+    /** Runs [work] on WhatsApp's database [name]; nothing when there is none, as opening it would make one. */
+    async function withDatabase(name, work) {
+        if (!(await indexedDB.databases()).some((d) => d.name === name)) return;
+        const db = await result(indexedDB.open(name));
+        db.onversionchange = () => db.close(); // WhatsApp wants to change it: never in its way
+        try { await work(db); } finally { db.close(); }
+    }
+
+    async function eachRow(db, name, see) {
+        for (let last; ;) {
+            const rows = db.transaction(name).objectStore(name);
+            const range = last === undefined ? null : IDBKeyRange.lowerBound(last, true);
+            const [keys, values] = await Promise.all([result(rows.getAllKeys(range, BATCH)), result(rows.getAll(range, BATCH))]);
+            if (!keys.length) return;
+            keys.forEach((key, i) => see(key, values[i]));
+            last = keys[keys.length - 1];
+        }
+    }
+
+    async function drop(db, name, keys) {
+        for (let i = 0; i < keys.length; i += BATCH) {
+            const work = db.transaction(name, "readwrite");
+            const rows = work.objectStore(name);
+            keys.slice(i, i + BATCH).forEach((key) => rows.delete(key));
+            await finished(work);
+        }
+    }
+
+    /** Which of [rows] ({id, chat, t, keep}) are to go: all but the newest of each chat, its unread ones, and those to keep. */
+    function surplus(rows, unread, at) {
+        const chats = new Map();
+        for (const row of rows) { if (!chats.has(row.chat)) chats.set(row.chat, []); chats.get(row.chat).push(row); }
+        const gone = new Set();
+        for (const [chat, list] of chats) {
+            list.sort((a, b) => b.t - a.t);
+            const enough = Math.max(list[0].t > at - KEEP_DAYS * 86400 ? KEEP_MESSAGES : KEEP_LAST, (unread.get(chat) || 0) + KEEP_LAST);
+            // Nothing of the last hour: WhatsApp may still be at work on it.
+            for (const row of list.slice(enough)) if (!row.keep && row.t < at - 3600) gone.add(row.id);
+        }
+        return gone;
+    }
+
+    async function trimMessages(told) {
+        await withDatabase("model-storage", async (db) => {
+            const has = (name) => db.objectStoreNames.contains(name);
+            if (!has("message") || !has("chat")) throw new Error("no_messages");
+            const unread = new Map(), pinned = new Set(), rows = [];
+            await eachRow(db, "chat", (key, chat) => unread.set(String(key), chat.unreadCount));
+            if (has("pinned-messages")) await eachRow(db, "pinned-messages", (key, pin) => pinned.add(pin.parentMsgKey));
+            const s = store();
+            const current = activeChat();
+            const open = current ? idOf(current.id) : "";
+            await eachRow(db, "message", (key, msg) => {
+                const chat = String(key).split("_")[1]; // true_<chat>_<message>, whoever wrote it
+                // Of the open conversation, and what WhatsApp has at hand, nothing goes from under it. Not of a kind known here: left alone.
+                const keep = !chat || !(msg.t > 0) || chat === open || !!msg.isStarred || pinned.has(key) || !!s.Msg.get(key);
+                rows.push({ id: key, chat: chat || "", t: msg.t || 0, keep });
+            });
+            const gone = surplus(rows, unread, now());
+            // First what belongs to them: were it left for last, a car switched off in between would leave it for good.
+            for (const [name, field] of Object.entries(BELONGS)) {
+                if (!has(name)) continue;
+                const theirs = [];
+                await eachRow(db, name, (key, row) => { if (gone.has(row[field])) theirs.push(key); });
+                await drop(db, name, theirs);
+            }
+            await drop(db, "message", [...gone]);
+            told.gone = gone.size;
+            told.kept = rows.length - gone.size;
+        });
+    }
+
+    /** Empties the index of words. WhatsApp's own note that it is complete stays, so it is not built again; new messages are still added. */
+    async function trimIndex(told) {
+        await withDatabase("fts-storage", async (db) => {
+            const name = "fts-v3-index";
+            if (!db.objectStoreNames.contains(name)) return;
+            for (; ;) {
+                const keys = await result(db.transaction(name).objectStore(name).getAllKeys(null, BATCH));
+                if (!keys.length) return;
+                const work = db.transaction(name, "readwrite");
+                work.objectStore(name).delete(IDBKeyRange.bound(keys[0], keys[keys.length - 1]));
+                await finished(work);
+                told.index += keys.length;
+            }
+        });
+    }
+
+    /** Pictures and sounds seen here: WhatsApp fetches them again when they are opened. */
+    async function trimMedia(all) {
+        await withDatabase("lru-media-storage-idb", async (db) => {
+            const name = "lru-media-meta-info";
+            if (!db.objectStoreNames.contains(name)) return;
+            let size = 0;
+            const keys = [];
+            await eachRow(db, name, (key, row) => { size += row.size || 0; keys.push(key); });
+            if (!all && size < KEEP_MEDIA) return;
+            if (await caches.has("lru-media-array-buffer-cache")) {
+                // One by one: the store itself may be in WhatsApp's hands.
+                const saved = await caches.open("lru-media-array-buffer-cache");
+                for (const key of await saved.keys()) await saved.delete(key);
+            }
+            await drop(db, name, keys);
+        });
+    }
+
+    let trimming = false;
+
+    async function trim(all) {
+        const began = Date.now();
+        const told = { event: "trimmed", gone: 0, kept: 0, index: 0 };
+        // Each by itself: one that WhatsApp has changed does not hold up the others.
+        for (const part of [() => trimIndex(told), () => trimMedia(all), () => trimMessages(told)]) {
+            try { await part(); } catch (e) { told.error = String((e && e.message) || e); }
+        }
+        trimming = false;
+        post({ ...told, ms: Date.now() - began });
+    }
+
     const commands = {
+        /** Drops old messages, the search index and saved media ([all] of it, or only when it is much). Takes minutes: it answers at once, and says "trimmed" at the end. */
+        trim({ all }) {
+            if (!trimming) { trimming = true; trim(!!all); }
+            return {};
+        },
+
         hello() { lastView = ""; tellState(true); layout(); return {}; },
 
         /** The car layout on or off; off leaves WhatsApp's own page as it is. */

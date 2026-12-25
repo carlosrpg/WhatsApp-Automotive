@@ -60,6 +60,12 @@ class WaSession(private val context: Context, val account: String, private val o
         private set
     /** By how many seconds the car's clock is ahead of WhatsApp's, as last told; for the status screen. */
     var clockAhead = 0L
+    private val _tidying = MutableStateFlow(false)
+    /** The page is clearing out old messages. */
+    val tidying: StateFlow<Boolean> = _tidying.asStateFlow()
+    /** When it last began to, in ms since the car started; 0 for not yet. */
+    var tidied = 0L
+        private set
     /** When this page last began to load, in ms since the car started. */
     var opened = SystemClock.elapsedRealtime()
         private set
@@ -198,6 +204,7 @@ class WaSession(private val context: Context, val account: String, private val o
 
     private fun dropPort() {
         port = null
+        _tidying.value = false
         _view.value = PageView()
         pending.values.toList().also { pending.clear() }.forEach { if (it.isActive) it.resume(null) }
     }
@@ -233,6 +240,7 @@ class WaSession(private val context: Context, val account: String, private val o
                 pace()
                 Log.i(TAG, "${_state.value}, ${SystemClock.elapsedRealtime() - opened} ms after the page began to load")
             }
+            "trimmed" -> _tidying.value = false
             "box" -> {
                 boxTouched = SystemClock.uptimeMillis()
                 keyboard.showIfTouched()
@@ -264,6 +272,19 @@ class WaSession(private val context: Context, val account: String, private val o
             throw WaException(reply.optString("error"))
         }
         return reply.optJSONObject("result") ?: JSONObject()
+    }
+
+    /** Has the page drop its old messages and search index, and its saved media: all of it, or only when it is [all] too much. */
+    suspend fun tidy(all: Boolean) {
+        // Before asking: with little to do, the page may be done before its answer is read. And whatever comes of it, the next is hours away.
+        _tidying.value = true
+        tidied = SystemClock.elapsedRealtime()
+        try {
+            ask("trim", JSONObject().put("all", all))
+        } catch (e: WaException) {
+            _tidying.value = false
+            throw e
+        }
     }
 
     fun restart(why: String = "did not answer") = revive(why)

@@ -39,6 +39,10 @@
     <string name="car_layout_hint">Larger text and buttons, one thing at a time. Turn off if WhatsApp looks wrong after an update.</string>
     <string name="on">On</string>
     <string name="off">Off</string>
+    <string name="storage">Storage</string>
+    <string name="storage_hint">The car keeps the last 50 messages of each chat used in the last 30 days, and the last few of the others. Clearing removes the rest from the car only, with saved media and the message search index. Your phone keeps everything.</string>
+    <string name="storage_clearing">Clearing. This can take several minutes.</string>
+    <string name="storage_clear">Clear old data</string>
     <string name="notify_title">New messages</string>
     <string name="notify_ok">QuickSettings shows them over any app and takes spoken replies. Tap to try one.</string>
     <string name="quicksettings_no">Install or update QuickSettings to see new messages over any app.</string>

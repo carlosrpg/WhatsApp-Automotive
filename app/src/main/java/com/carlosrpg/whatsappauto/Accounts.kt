@@ -92,6 +92,13 @@ class Accounts(context: Context) {
 internal fun keepAliveDue(accounts: List<Account>, connected: Set<String>, now: Long): Account? =
     accounts.filter { it.linked && it.device !in connected && now - it.lastAlive >= KEEP_ALIVE_MS }.minByOrNull { it.lastAlive }
 
+/** Whether a page that began to load at [opened] is to clear out old messages at [now], in ms since the car started; [tidied]: when it last did, or 0. */
+internal fun tidyDue(opened: Long, tidied: Long, now: Long) = if (tidied == 0L) now - opened >= FIRST_TIDY_MS else now - tidied >= TIDY_MS
+
+/** WhatsApp catches up on what it missed first: that is what the driver is waiting for. */
+internal const val FIRST_TIDY_MS = 3 * 60_000L
+internal const val TIDY_MS = 12 * 60 * 60_000L
+
 /** Away this long or less is a blink of the link, or this app restarted, not the driver leaving with the phone. */
 internal const val STAY_GAP_MS = 2 * 60_000L
 

@@ -38,6 +38,10 @@
     <string name="car_layout_hint">Textos e botões maiores, uma coisa por vez. Desligue se o WhatsApp ficar estranho depois de uma atualização.</string>
     <string name="on">Ligado</string>
     <string name="off">Desligado</string>
+    <string name="storage">Armazenamento</string>
+    <string name="storage_hint">O carro guarda as últimas 50 mensagens de cada conversa usada nos últimos 30 dias e só as últimas das outras. Limpar apaga o resto apenas do carro, com as mídias salvas e o índice da busca de mensagens. Seu celular continua com tudo.</string>
+    <string name="storage_clearing">Limpando. Pode levar alguns minutos.</string>
+    <string name="storage_clear">Limpar dados antigos</string>
     <string name="notify_title">Novas mensagens</string>
     <string name="notify_ok">O QuickSettings as mostra sobre qualquer app e aceita respostas por voz. Toque para testar.</string>
     <string name="quicksettings_no">Instale ou atualize o QuickSettings para ver as novas mensagens sobre qualquer app.</string>
