@@ -78,6 +78,41 @@
 
     const VOICE = new Set(["ptt", "audio"]);
     const MAX_VOICE_BYTES = 500 * 1024;
+    // WhatsApp times its downloads with an object it will not go without: this one takes any call and notes nothing.
+    const untimed = new Proxy({}, { get: (_, name) => (name === "then" ? undefined : () => untimed) });
+
+    /** The sound of voice message [msg]: by WhatsApp's own download, whose demands change with its releases, else fetched and opened here. */
+    async function soundOf(msg) {
+        let refused;
+        try {
+            const dm = mod("WAWebDownloadManager");
+            if (!dm) throw new Error("no_download");
+            return new Uint8Array(await dm.downloadManager.downloadAndMaybeDecrypt({
+                directPath: msg.directPath, encFilehash: msg.encFilehash, filehash: msg.filehash, mediaKey: msg.mediaKey,
+                mediaKeyTimestamp: msg.mediaKeyTimestamp, type: msg.type, mimetype: msg.mimetype, signal: new AbortController().signal, downloadQpl: untimed,
+            }));
+        } catch (e) { refused = e; }
+        try {
+            return await openedHere(msg);
+        } catch (e) { throw new Error(`${refused.message}; by hand: ${e.message}`); }
+    }
+
+    /** WhatsApp's media files are encrypted (AES-CBC, ten bytes of signature at the end) with keys drawn from the message's own. */
+    async function openedHere(msg) {
+        const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const answer = await fetch(`https://mmg.whatsapp.net${msg.directPath}`);
+        if (!answer.ok) throw new Error(`http ${answer.status}`);
+        const file = new Uint8Array(await answer.arrayBuffer());
+        const own = await crypto.subtle.importKey("raw", bytes(msg.mediaKey), "HKDF", false, ["deriveBits"]);
+        const info = new TextEncoder().encode("WhatsApp Audio Keys");
+        const keys = new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info }, own, 112 * 8));
+        const key = await crypto.subtle.importKey("raw", keys.slice(16, 48), "AES-CBC", false, ["decrypt"]);
+        const sound = await crypto.subtle.decrypt({ name: "AES-CBC", iv: keys.slice(0, 16) }, key, file.slice(0, -10));
+        // The message says what its sound must hash to: nothing else is played.
+        const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", sound))));
+        if (msg.filehash && hash !== msg.filehash) throw new Error("not the message's sound");
+        return new Uint8Array(sound);
+    }
 
     function messageOf(msg) {
         const chat = store().Chat.get(msg.id.remote);
@@ -230,9 +265,17 @@
     // theirs reaches the document: play() itself tells. If the sound can't be handed over, the element plays as before.
     if (typeof HTMLAudioElement !== "undefined") {
         let current = null, sent = "";
-        const tell = (el) => post({ event: "voice", what: "play", src: el.currentSrc || el.src, at: el.currentTime, rate: el.playbackRate });
-        const stopped = (e) => { if (current === e.target) { current = null; post({ event: "voice", what: "stop" }); } };
-        const moved = (e) => { if (current === e.target && !e.target.paused) tell(e.target); };
+        // start: it begins now, so the app chimes first; not so when it goes on after a pause, a seek or a change of speed.
+        const tell = (el, start) => post({ event: "voice", what: "play", src: el.currentSrc || el.src, at: el.currentTime, rate: el.playbackRate, start });
+        // These events come late: the pause or emptied of WhatsApp readying the element arrives after its play(), so what
+        // counts is whether the element plays now. At its end the app, a moment behind, is left to finish by itself.
+        const stopped = (e) => {
+            const el = e.target;
+            if (current !== el || !(el.paused || el.ended || el.error)) return;
+            current = null;
+            if (!el.ended) post({ event: "voice", what: "stop" });
+        };
+        const moved = (e) => { if (current === e.target && !e.target.paused) tell(e.target, false); };
         const take = async (el) => {
             const src = el.currentSrc || el.src;
             if (!src) return;
@@ -252,7 +295,7 @@
                     post({ event: "voice", what: "load", src, audio: btoa(bytes) });
                     sent = src;
                 }
-                if (current === el && !el.paused) tell(el);
+                if (current === el && !el.paused) tell(el, el.currentTime < 1);
             } catch (e) {
                 if (current === el) current = null;
                 el.muted = false;
@@ -436,12 +479,7 @@
             if (!c) throw new Error("no_chat");
             const msg = store().Msg.get(message) || (await lastOf(c, 20, (m) => idOf(m.id) === message))[0];
             if (!msg || !VOICE.has(msg.type) || idOf(msg.id.remote) !== idOf(c.id)) throw new Error("no_voice");
-            const dm = mod("WAWebDownloadManager");
-            if (!dm) throw new Error("no_download");
-            const data = new Uint8Array(await dm.downloadManager.downloadAndMaybeDecrypt({
-                directPath: msg.directPath, encFilehash: msg.encFilehash, filehash: msg.filehash, mediaKey: msg.mediaKey,
-                mediaKeyTimestamp: msg.mediaKeyTimestamp, type: msg.type, signal: new AbortController().signal,
-            }));
+            const data = await soundOf(msg);
             // shortcut: the answer crosses a binder call (about 1 MB at most), so a voice message over a few minutes is refused; hand a file over if that matters.
             if (data.length > MAX_VOICE_BYTES) throw new Error("too_long");
             let s = "";

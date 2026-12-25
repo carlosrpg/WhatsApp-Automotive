@@ -98,7 +98,7 @@ const modules = {
     WAWebQueryExistsJob: { queryWidExists: async (w) => (w._serialized.startsWith("5511") ? { wid: w } : null) },
     WAWebChatLoadMessages: { loadEarlierMsgs: async () => [] },
     // A voice message's sound: a second of a tone, as a WAV.
-    WAWebDownloadManager: { downloadManager: { downloadAndMaybeDecrypt: async ({ mediaKey }) => (mediaKey ? tone() : Promise.reject(new Error("no media key"))) } },
+    WAWebDownloadManager: { downloadManager: { downloadAndMaybeDecrypt: async ({ mediaKey, mimetype, downloadQpl }) => (downloadQpl.addAnnotations({}).addPoint("start"), mediaKey && mimetype?.startsWith("audio/") ? tone() : Promise.reject(new Error("no media key"))) } },
     WAWebContactProfilePicThumbBridge: { requestProfilePicFromServer: async () => null },
     WAWebUpdateUnreadChatAction: { sendSeen: async ({ chat }) => { chat.unreadCount = 0; chat.fire("change:unreadCount", chat); Chat.fire("change:unreadCount", chat); draw(); } },
     WAWebCmd: { Cmd: { openChatBottom: async ({ chat }) => open(chat), closeActiveChat: () => open(null) } },

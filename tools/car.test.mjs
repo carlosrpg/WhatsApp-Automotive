@@ -267,14 +267,23 @@ test("hands a voice message to the app to play, and says when it moves or stops"
     assert.equal(a.muted, true);
     assert.deepEqual(out.map((m) => m.what), ["load", "play"]);
     assert.equal(out[0].audio, "AQID");
+    assert.equal(out[1].start, true); // the chime comes first
     // Sought, then played faster: the app follows; the sound is not sent twice.
     a.currentTime = 4; a.on.seeked({ target: a });
     a.playbackRate = 1.5; a.on.ratechange({ target: a });
     assert.deepEqual(out.slice(2).map((m) => [m.at, m.rate]), [[4, 1], [4, 1.5]]);
+    assert.deepEqual(out.slice(2).map((m) => m.start), [false, false]);
+    // An event from before play(), arriving late, stops nothing: the element is playing.
+    a.on.pause({ target: a }); a.on.emptied({ target: a });
+    assert.equal(out.length, 4);
     a.paused = true; a.on.pause({ target: a });
     assert.equal(out.at(-1).what, "stop");
     a.play(); await wait();
     assert.equal(fetched, 1);
+    assert.equal(out.at(-1).start, false); // it goes on from second 4
+    // At its end the app is left to finish the sound.
+    a.paused = a.ended = true; a.on.pause({ target: a }); a.on.ended({ target: a });
+    assert.equal(out.at(-1).what, "play");
     // A video stays the page's own, and a sound that can't be fetched plays in the page as before.
     const v = new HTMLMediaElement(); v.play(); await wait();
     assert.equal(v.muted, false);
