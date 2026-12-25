@@ -303,7 +303,8 @@
         };
         const play = HTMLMediaElement.prototype.play;
         HTMLMediaElement.prototype.play = function () {
-            if (this instanceof HTMLAudioElement) take(this);
+            // Not a call's own tones: the app would turn the music's channel down under them, and the call is heard on it.
+            if (this instanceof HTMLAudioElement && !inCall) take(this);
             return play.apply(this, arguments);
         };
     }
@@ -330,6 +331,7 @@
     });
     // The page's own modules finish loading without changing the page.
     setInterval(() => tellState(false), 2000);
+    setInterval(() => { if (lastState === "ready") tellCall(); }, 1000);
 
     // --- what the app may ask -------------------------------------------------------------------------------------
 
@@ -413,6 +415,36 @@
             if (!got || !got.length) break;
         }
         return held().sort((a, b) => a.t - b.t).slice(-limit);
+    }
+
+    // --- calls ----------------------------------------------------------------------------------------------------
+
+    // WhatsApp's numbers for where a call is (WAWebVoipWaCallEnums.CallState); the others are on their way to being answered.
+    const CALL_OVER = new Set([0, 7, 13]), CALL_COMING = new Set([3, 8]), CALL_TALKING = new Set([6, 11]);
+    const ENDED_BY_ME = 2; // WAWebVoipSignalingEnums.EndCallReason.Self
+    const START_MS = 20 * 1000; // less than the app waits for an answer
+    let inCall = false;
+    let called = ""; // who the app last asked to call: a call under way names its person only once it is set up
+    let lastCall = "";
+
+    /** Tells the app of the call under way, whoever started it and wherever it is ended: "" none, incoming, calling, talking. */
+    function tellCall() {
+        const calls = mod("WAWebCallCollection");
+        const call = calls && calls.activeCall;
+        const at = call ? call.getState() : 0;
+        const state = !call || CALL_OVER.has(at) ? (calls && calls.pendingOutgoingCall ? "calling" : "")
+            : CALL_COMING.has(at) || (at == null && !call.outgoing) ? "incoming" : CALL_TALKING.has(at) ? "talking" : "calling";
+        inCall = state === "calling" || state === "talking";
+        const chat = call && call.peerJid && store().Chat.get(call.groupJid || call.peerJid);
+        const now = { event: "call", state, name: !state ? "" : chat ? chatName(chat) : called };
+        if (JSON.stringify(now) === lastCall || (!state && !lastCall)) return;
+        lastCall = state ? JSON.stringify(now) : "";
+        post(now);
+    }
+
+    /** Whether WhatsApp Web itself would offer to call [chat]. */
+    function canCall(chat) {
+        try { return mod("WAWebShouldShowCallButtons").getCallButtonsState(chat).shouldShow; } catch (e) { return true; } // gone, or changed under us: the call itself will tell
     }
 
     // --- what the page keeps on the car ---------------------------------------------------------------------------
@@ -633,6 +665,37 @@
             if (!c) throw new Error("no_chat");
             await sendText(c, text);
             return { name: chatName(c) };
+        },
+
+        /** Starts a voice call. It goes on in the page, seen or not; its course is told as "call" events. */
+        async call({ chat }) {
+            const c = await chatOf(chat);
+            if (!c) throw new Error("no_chat");
+            const calls = mod("WAWebCallCollection"), starter = mod("WAWebVoipStartCall"), rules = mod("WAWebVoipGatingUtils");
+            if (!calls || !starter || (rules && !rules.isCallingEnabled())) throw new Error("no_calls");
+            if (/@g\.us$/.test(idOf(c.id)) || !canCall(c)) throw new Error("cannot_call");
+            if (calls.activeCall || calls.pendingOutgoingCall) throw new Error("in_call");
+            called = chatName(c);
+            inCall = true;
+            try {
+                // The app has the driver's yes already: "user_gesture" keeps WhatsApp from asking a second time, on a screen nobody sees.
+                const started = await within(starter.startWAWebVoipCall(c.id, false, undefined, 0, null, { entryTrust: "user_gesture" }), START_MS);
+                if (!started) {
+                    const undo = mod("WAWebVoipCancelOutgoingCall");
+                    if (undo) undo.cancelPendingOutgoingCall();
+                    throw new Error("not_started");
+                }
+            } finally { tellCall(); }
+            return { name: called };
+        },
+
+        /** Ends the call, or the attempt at one. */
+        async hangup() {
+            const calls = mod("WAWebCallCollection");
+            if (calls && calls.pendingOutgoingCall) mod("WAWebVoipCancelOutgoingCall").cancelPendingOutgoingCall();
+            if (calls && calls.activeCall) await (await mod("WAWebVoipStackInterface").getVoipStackInterface()).endCall(ENDED_BY_ME, true);
+            tellCall();
+            return {};
         },
 
         async read({ chat }) {

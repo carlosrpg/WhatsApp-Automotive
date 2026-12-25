@@ -118,6 +118,8 @@ class MainActivity : ComponentActivity() {
 
     /** A notification's conversation, or a person named by another app. Only ever opens what is unlocked. */
     private fun handle(intent: Intent) {
+        // The assistant was asked for a call, and this app has no microphone yet: only a screen can ask for it.
+        if (intent.hasExtra("microphone")) askMic.launch(Manifest.permission.RECORD_AUDIO)
         val account = intent.getStringExtra(ACCOUNT)
         val chat = intent.getStringExtra(CHAT)
         val to = intent.getStringExtra("to")

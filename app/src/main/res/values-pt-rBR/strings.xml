@@ -10,6 +10,11 @@
     <string name="mark_read">Marcar como lida</string>
     <string name="mute">Silenciar</string>
 
+    <string name="channel_calls">Ligações</string>
+    <string name="call_going">Ligando…</string>
+    <string name="call_on">Em ligação</string>
+    <string name="call_end">Encerrar</string>
+
     <string name="setup_title">Suas mensagens, só para você</string>
     <string name="setup_text">Este WhatsApp só abre e avisa de mensagens enquanto o seu celular estiver conectado ao carro por Bluetooth. Sem ele, ninguém no carro vê nada.</string>
     <string name="setup_no_phone">Nenhum celular conectado</string>

@@ -36,6 +36,10 @@ class BootReceiver : BroadcastReceiver() {
 /** The notifications' own buttons. Not exported: only their PendingIntents reach it. */
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == HANG_UP) {
+            context.app.scope.launch { context.app.hub.hangUp() }
+            return
+        }
         val account = intent.getStringExtra(Notifier.EXTRA_ACCOUNT) ?: return
         val chat = intent.getStringExtra(Notifier.EXTRA_CHAT) ?: return
         if (intent.action == DISMISSED) return context.app.notifier.dismissed(account, chat)
@@ -63,6 +67,7 @@ class ActionReceiver : BroadcastReceiver() {
         const val READ = "com.carlosrpg.whatsappauto.NOTIFICATION_READ"
         const val MUTE = "com.carlosrpg.whatsappauto.NOTIFICATION_MUTE"
         const val DISMISSED = "com.carlosrpg.whatsappauto.NOTIFICATION_DISMISSED"
+        const val HANG_UP = "com.carlosrpg.whatsappauto.HANG_UP"
         const val TEXT = "text"
     }
 }

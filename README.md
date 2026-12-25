@@ -66,6 +66,10 @@ no `text` they take it by voice; with a name that fits several people they ask w
 Apps signed with the same key can use the provider `com.carlosrpg.whatsappauto.assistant` without a screen
 (`AssistantProvider.kt` lists its methods).
 
+Its `call` starts a voice call in the page, seen or not. `CallService` holds the microphone, pauses the music and shows
+the call with an **End call** button. The caller asks its user first, and starts `CallService` just before: Android 11
+gives an app off screen no microphone otherwise.
+
 ## How it works
 
 `assets/extension/` is a built-in browser extension. `car.css` is the layout. `car.js` runs among WhatsApp's own
