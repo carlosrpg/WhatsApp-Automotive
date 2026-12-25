@@ -337,13 +337,33 @@
 
     const plain = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-    /** How well [name] answers to [wanted]: 3 the same, 2 a whole word or the start, 1 somewhere in it, 0 not at all. */
+    const LINKING = new Set(["de", "da", "do", "das", "dos", "del", "di", "e", "y"]); // said or left out of a name at will
+    const wordsOf = (s) => plain(s).split(" ").filter((w) => w && !LINKING.has(w));
+
+    /** How well [name] answers to [wanted]: 3 the same, 2 a whole word or the start, 1 somewhere in it or all its words in any order, 0 not at all. */
     function match(name, wanted) {
         const n = plain(name);
         if (!n || !wanted) return 0;
         if (n === wanted) return 3;
         if (` ${n} `.includes(` ${wanted} `) || n.startsWith(wanted)) return 2;
-        return n.includes(wanted) ? 1 : 0;
+        const words = wordsOf(wanted), has = wordsOf(name);
+        return n.includes(wanted) || (words.length && words.every((w) => has.includes(w))) ? 1 : 0;
+    }
+
+    /**
+     * For when nobody answers to [to]: who shares a word with it, by the name saved or, in a chat, the one they gave
+     * themselves. Only ever to ask which one is meant: a name of one's own making can be anybody's.
+     */
+    function near(to) {
+        const words = wordsOf(to).filter((w) => w.length > 2);
+        const s = store();
+        const all = s.Chat.getModelsArray().filter((c) => !locked(c)).flatMap((c) => [chatName(c), c.contact && c.contact.pushname].map((name) => ({ id: idOf(c.id), name, recent: c.t || 0 })))
+            .concat(s.Contact.getModelsArray().filter((c) => c.name && !c.isMe).map((c) => ({ id: idOf(c.id), name: contactName(c), recent: 0 })))
+            .filter((f) => f.name && isPerson(f.id));
+        for (const f of all) { const has = wordsOf(f.name); f.shared = words.filter((w) => has.includes(w)).length; }
+        const seen = new Set();
+        return all.filter((f) => f.shared).sort((a, b) => b.shared - a.shared || b.recent - a.recent)
+            .filter((f) => !seen.has(plain(f.name)) && seen.add(plain(f.name))).slice(0, 6).map((f) => ({ id: f.id, name: f.name }));
     }
 
     /** The chats and contacts [to] can mean, best first; only the best rank, so "Ana" never also offers "Mariana". */
@@ -614,7 +634,8 @@
                 return mod("WAWebQueryExistsJob").queryWidExists(mod("WAWebWidFactory").createWid(digits + "@c.us"))
                     .then((r) => ({ found: r && r.wid ? [{ id: idOf(r.wid), name: to }] : [] }));
             }
-            return { found: candidates(to) };
+            const found = candidates(to);
+            return found.length ? { found } : { found, near: near(to) };
         },
 
         chats({ limit = 10, unread = false }) {
