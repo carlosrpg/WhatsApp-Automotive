@@ -635,7 +635,10 @@
                     .then((r) => ({ found: r && r.wid ? [{ id: idOf(r.wid), name: to }] : [] }));
             }
             const found = candidates(to);
-            return found.length ? { found } : { found, near: near(to) };
+            if (found.length) return { found };
+            const s = store(), people = s.Contact.getModelsArray();
+            // How much there was to look through: few contacts mean that WhatsApp had not brought them all yet.
+            return { found, near: near(to), looked: `chats ${s.Chat.getModelsArray().length}, contacts ${people.length}, saved ${people.filter((c) => c.name).length}` };
         },
 
         chats({ limit = 10, unread = false }) {
