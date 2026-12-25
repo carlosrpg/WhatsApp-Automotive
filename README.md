@@ -31,6 +31,8 @@ apps is at the account owner's risk.
   linked device. Nothing of it is announced. Open pages are checked every minute and reloaded if they hang.
 - **Opening.** The browser starts with the app's process, a page loads at full pace even with nobody looking, and one
   that found no internet tries again the moment it is back.
+- **Sound.** Voice messages and the page's other sounds play where the navigation's voice does: a short chime, the music
+  lowered, then the sound. Videos play on the media channel, as the page plays them.
 - **QuickSettings** shows the notifications as a card over any app and takes spoken replies; its assistant can list,
   read and send messages, and play voice messages. The car's own screen does not show notifications, so without
   QuickSettings, or without its notification access (one adb command, in its README), nothing shows: the chat list

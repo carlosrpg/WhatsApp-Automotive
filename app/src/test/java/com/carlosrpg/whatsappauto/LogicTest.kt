@@ -68,4 +68,16 @@ class LogicTest {
         assertEquals("Carlos", MainActivity.personOf("iPhone de Carlos"))
         assertEquals("Pixel 9", MainActivity.personOf("Pixel 9"))
     }
+
+    @Test fun theMusicGoesWellUnderAVoiceButNotOut() {
+        assertEquals(listOf(0, 1, 1, 2, 4, 12), listOf(0, 1, 2, 6, 12, 31).map(MusicLevel::lowered))
+    }
+
+    @Test fun theChimeStartsAndEndsInSilence() {
+        val chime = Sound.chimeSamples()
+        assertEquals(24_000 * 3 / 10, chime.size)
+        assertEquals(0, chime.first().toInt())
+        assertTrue(kotlin.math.abs(chime.last().toInt()) < 10)
+        assertTrue(chime.any { it > 5_000 })
+    }
 }

@@ -284,8 +284,9 @@ class MainActivity : ComponentActivity() {
             // Said where it is seen: without it the app looks fine and announces nothing.
             if (blocked != null && !view.inChat) Label(blocked, 18.sp, Ui.Amber, modifier = Modifier.fillMaxWidth().background(Ui.Surface).padding(horizontal = 28.dp, vertical = 14.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                // Off screen the page is let go of: WhatsApp then knows nobody is looking, and announces messages.
-                if (onShow) AndroidView(
+                // Kept while the app is off screen: one made anew on the way back got no surface and stayed white. That nobody
+                // is looking, so that messages are announced, the page is told by the hub (see Hub.visible).
+                AndroidView(
                     factory = { GeckoView(it) },
                     modifier = Modifier.fillMaxSize(),
                     update = { if (it.session !== session.gecko) { it.releaseSession(); it.setSession(session.gecko) }; app.hub.showing = session },
