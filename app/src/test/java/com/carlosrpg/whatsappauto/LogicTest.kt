@@ -24,6 +24,22 @@ class LogicTest {
         assertNull(keepAliveDue(listOf(account("new", "AA", lastAlive = now - 1), account("never linked", "CC", linked = false)), emptySet(), now))
     }
 
+    @Test fun oldMessagesAreClearedOnceThePageHasSettledThenTwiceADay() {
+        assertFalse(tidyDue(opened = 1_000, tidied = 0, now = 1_000 + FIRST_TIDY_MS - 1))
+        assertTrue(tidyDue(opened = 1_000, tidied = 0, now = 1_000 + FIRST_TIDY_MS))
+        assertFalse(tidyDue(opened = 1_000, tidied = 500_000, now = 500_000 + TIDY_MS - 1))
+        assertTrue(tidyDue(opened = 1_000, tidied = 500_000, now = 500_000 + TIDY_MS))
+    }
+
+    @Test fun sizesAreAddedUpAcrossFolders() {
+        val dir = java.nio.file.Files.createTempDirectory("size").toFile()
+        java.io.File(dir, "a").writeBytes(ByteArray(10))
+        java.io.File(dir, "b/c").apply { mkdirs() }.resolve("d").writeBytes(ByteArray(5))
+        assertEquals(15L, Storage.sizeOf(dir))
+        assertEquals(0L, Storage.sizeOf(java.io.File(dir, "gone")))
+        dir.deleteRecursively()
+    }
+
     @Test fun aShortGapIsStillTheSameDrive() {
         val start = 100 * STAY_GAP_MS
         val came = account("ana", "AA").here(start)

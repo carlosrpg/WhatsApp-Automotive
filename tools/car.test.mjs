@@ -7,7 +7,7 @@ import vm from "node:vm";
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 /** A page with the stand-in's script loaded, then car.js; [ask] sends it a command as the app would. */
-function page({ without = [], signedIn = true } = {}) {
+function page({ without = [], signedIn = true, browser = {} } = {}) {
     const listeners = {};
     const out = [];
     const element = () => ({ attrs: {}, style: {}, innerHTML: "", setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; }, removeAttribute(k) { delete this.attrs[k]; }, querySelector: () => null, addEventListener() { } });
@@ -21,7 +21,7 @@ function page({ without = [], signedIn = true } = {}) {
     const quiet = element();
     const context = { document, console, URLSearchParams, btoa, AbortController, location: { search: "?test", protocol: "test:" }, innerWidth: 700, __test: true,
         setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)).unref?.(), setInterval() { }, addEventListener() { },
-        MutationObserver: class { observe() { } }, CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o.detail; } }, KeyboardEvent: class { constructor(type) { this.type = type; } } };
+        MutationObserver: class { observe() { } }, CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o.detail; } }, KeyboardEvent: class { constructor(type) { this.type = type; } }, ...browser };
     context.window = context;
     vm.createContext(context);
     // Time can be made to pass: later(ms).
@@ -290,4 +290,90 @@ test("hands a voice message to the app to play, and says when it moves or stops"
     refuse = true;
     const b = new HTMLAudioElement(); b.src = "blob:two"; b.play(); await wait();
     assert.equal(b.muted, false);
+});
+
+/** The databases a page keeps, as {database: {table: Map}}, with as much of the browser's way to them as car.js uses. Keys in the order they were put in. */
+function databases(all) {
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const answer = (value) => { const r = {}; setTimeout(() => r.onsuccess(), 0); r.result = value; return r; };
+    const within = (rows, range) => {
+        const keys = [...rows.keys()];
+        if (!range) return keys;
+        const from = keys.findIndex((k) => same(k, range.from)), to = range.to === undefined ? keys.length - 1 : keys.findIndex((k) => same(k, range.to));
+        return keys.slice(range.after ? from + 1 : from, to + 1);
+    };
+    const table = (rows) => ({
+        getAllKeys: (range, n) => answer(within(rows, range).slice(0, n)),
+        getAll: (range, n) => answer(within(rows, range).slice(0, n).map((k) => rows.get(k))),
+        delete(key) { (key && key.from !== undefined ? within(rows, key) : [...rows.keys()].filter((k) => same(k, key))).forEach((k) => rows.delete(k)); },
+    });
+    return {
+        IDBKeyRange: { lowerBound: (from, after) => ({ from, after }), bound: (from, to) => ({ from, to }) },
+        indexedDB: {
+            databases: async () => Object.keys(all).map((name) => ({ name })),
+            open: (name) => answer({
+                objectStoreNames: { contains: (t) => t in all[name] }, close() { },
+                transaction() { const work = { objectStore: (t) => table(all[name][t]) }; setTimeout(() => work.oncomplete && work.oncomplete(), 1); return work; },
+            }),
+        },
+    };
+}
+
+test("keeps the newest messages of each chat, and what is unread, starred or pinned", async () => {
+    const at = Math.floor(Date.now() / 1000), day = 86400;
+    const message = new Map(), info = new Map(), reactions = new Map(), index = new Map(), media = new Map([["m", { size: 10 }]]);
+    const add = (chat, n, t, more = {}) => {
+        const id = `false_${chat}_${n}`;
+        message.set(id, { id, t, ...more });
+        info.set([id, "me"], { msgKey: id });
+        reactions.set([id, "ana"], { parentMsgKey: id, msgKey: "r" + n });
+        index.set(index.size, {});
+    };
+    for (let i = 0; i < 1200; i++) add("busy@g.us", i, at - day - i, i === 900 ? { isStarred: 1 } : {}); // more than one batch
+    for (let i = 0; i < 40; i++) add("old@c.us", i, at - 60 * day - i);
+    for (let i = 0; i < 100; i++) add("unread@c.us", i, at - day - i);
+    for (let i = 0; i < 80; i++) add("now@c.us", i, at - i); // all of the last hour
+    const all = {
+        "model-storage": {
+            message, "message-info": info, reactions, "pinned-messages": new Map([["p", { parentMsgKey: "false_old@c.us_30" }]]),
+            chat: new Map([["busy@g.us", { unreadCount: 0 }], ["unread@c.us", { unreadCount: 70 }], ["old@c.us", { unreadCount: -1 }]]),
+        },
+        "fts-storage": { "fts-v3-index": index, manifest: new Map([["m", { isFullIndexingComplete: 1 }]]) },
+        "lru-media-storage-idb": { "lru-media-meta-info": media },
+        "signal-storage": { "session-store": new Map([["s", {}]]) },
+    };
+    const saved = new Map([["m", 1]]);
+    const p = page({ browser: { ...databases(all), caches: { has: async () => true, open: async () => ({ keys: async () => [...saved.keys()], delete: async (k) => saved.delete(k) }) } } });
+    const trim = async (args) => {
+        const before = p.out.filter((m) => m.event === "trimmed").length;
+        assert.equal((await p.ask("trim", args)).ok, true);
+        for (let i = 0; i < 400; i++) { const done = p.out.filter((m) => m.event === "trimmed"); if (done.length > before) return done.at(-1); await new Promise((f) => setTimeout(f, 10)); }
+        throw new Error("never done");
+    };
+    const told = await trim({ all: false });
+    assert.equal(told.error, undefined);
+    const left = (chat) => [...message.keys()].filter((k) => k.includes(chat)).length;
+    assert.deepEqual([left("busy"), left("old"), left("unread"), left("now")], [51, 6, 75, 80]);
+    assert.ok(message.has("false_busy@g.us_0") && message.has("false_busy@g.us_900") && message.has("false_old@c.us_30"));
+    assert.equal(info.size, message.size);
+    assert.equal(reactions.size, message.size);
+    assert.equal(told.gone, 1420 - message.size);
+    assert.equal(told.kept, message.size);
+    // The index is emptied, and still counts as complete; the keys of the sign-in are as they were; a little media may stay.
+    assert.equal(index.size, 0);
+    assert.equal(all["fts-storage"].manifest.size, 1);
+    assert.equal(all["signal-storage"]["session-store"].size, 1);
+    assert.equal(saved.size, 1);
+    // Again there is nothing to do, but for the media when all of it is to go.
+    assert.equal((await trim({ all: true })).gone, 0);
+    assert.equal(saved.size + media.size, 0);
+});
+
+test("a part of WhatsApp's storage that changed holds up only itself", async () => {
+    const index = new Map([[1, {}]]);
+    const p = page({ browser: databases({ "model-storage": { renamed: new Map() }, "fts-storage": { "fts-v3-index": index } }) });
+    await p.ask("trim", { all: false });
+    for (let i = 0; i < 100 && !p.out.some((m) => m.event === "trimmed"); i++) await new Promise((f) => setTimeout(f, 10));
+    assert.equal(p.out.find((m) => m.event === "trimmed").error, "no_messages");
+    assert.equal(index.size, 0);
 });

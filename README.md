@@ -31,6 +31,11 @@ apps is at the account owner's risk.
   linked device. Nothing of it is announced. Open pages are checked every minute and reloaded if they hang.
 - **Opening.** The browser starts with the app's process, a page loads at full pace even with nobody looking, and one
   that found no internet tries again the moment it is back.
+- **Little kept.** WhatsApp Web stores months of messages and an index of every word in them, over a gigabyte. Three
+  minutes after a page has opened, and every 12 hours, the app takes the old ones out of the car's own copy: it keeps the
+  last 50 messages of each chat used in the last 30 days, the last 5 of the others, and whatever is unread, starred or
+  pinned. The word index is emptied (chats are still found by name), and saved media goes once it passes 30 MB. The phone
+  and other devices are not told and keep everything. *People › Storage* shows what the app takes, and clears it at once.
 - **Sound.** Voice messages and the page's other sounds play where the navigation's voice does: a short chime, the music
   lowered, then the sound. Videos play on the media channel, as the page plays them.
 - **QuickSettings** shows the notifications as a card over any app and takes spoken replies; its assistant can list,

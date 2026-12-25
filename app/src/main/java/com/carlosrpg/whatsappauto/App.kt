@@ -14,6 +14,7 @@ class App : Application() {
     lateinit var sound: Sound private set
     lateinit var faces: Faces private set
     lateinit var hub: Hub private set
+    lateinit var storage: Storage private set
 
     override fun onCreate() {
         super.onCreate()
@@ -25,6 +26,7 @@ class App : Application() {
         sound = Sound(this)
         faces = Faces(this)
         hub = Hub(this)
+        storage = Storage(this)
         bluetooth.start()
         hub.start()
         // Always on: whatever brought the process up (boot, the app opened, QuickSettings asking) starts the service.
